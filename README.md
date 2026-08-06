@@ -92,7 +92,7 @@ python -m pip install -e .
 
 > Không chỉ chạy `pip install -r requirements.txt`: lệnh đó cài các thư viện nhưng không cài package nằm trong `src/`.  ` cài cả project và dependency cần thiết.
 
-## 3. Cấu hình `.env`..
+## 3. Cấu hình `.env`...
 
 Tạo `.env` từ file mẫu.
 
