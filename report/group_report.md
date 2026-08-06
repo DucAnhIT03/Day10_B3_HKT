@@ -15,11 +15,11 @@
 
 | STT | Họ và tên | MSSV | Vai trò chính | Module/deliverable sở hữu |
 | --: | --- | --- | --- | --- |
-| 1 | [Họ tên] | [MSSV] | [Vai trò] | [File, hàm hoặc artifact] |
-| 2 | [Họ tên] | [MSSV] | [Vai trò] | [File, hàm hoặc artifact] |
-| 3 | [Họ tên] | [MSSV] | [Vai trò] | [File, hàm hoặc artifact] |
-| 4 | [Nếu có] | [MSSV] | [Vai trò] | [File, hàm hoặc artifact] |
-| 5 | [Nếu có] | [MSSV] | [Vai trò] | [File, hàm hoặc artifact] |
+| 1 | Nguyễn Đức Anh | 2A202601063 | Source Ingestion | `src/ingestion/crossref.py` |
+| 2 | Tạ Long Khánh | 2A202601197 | Cleaning & Test Set | `src/ingestion/cleaning.py`, `src/evaluation/testset.py` |
+| 3 | Phan Văn Hiếu | 2A202601227 | Observability | `src/observability/quality.py`, `src/observability/reporting.py` |
+| 4 | Vũ Đăng Huy | 2A202601761 | Corruption & Repair | `src/ingestion/corruption.py` |
+| 5 | Nguyễn Huy Tỏa | 2A202601697 | Integration & Comparison | `src/pipelines/phase1.py`, `src/pipelines/corruption_flow.py` |
 
 ## 2. Tóm tắt kết quả
 
