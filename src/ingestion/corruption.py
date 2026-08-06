@@ -13,11 +13,13 @@ NOISE_MARKER = "[CORRUPTED-NOISE]"
 
 
 def _ordered_targets(df: pd.DataFrame, target_doc_ids: Iterable[str] | None) -> list[str]:
+    """Return deterministic targets, prioritising frozen ground-truth documents."""
     available = {str(value).casefold(): str(value) for value in df["paper_id"]}
     requested = list(target_doc_ids or [])
+    targets: list[str] = []
+    seen: set[str] = set()
+
     if requested:
-        targets = []
-        seen: set[str] = set()
         for value in requested:
             key = str(value).casefold()
             if key in available and key not in seen:
@@ -25,6 +27,7 @@ def _ordered_targets(df: pd.DataFrame, target_doc_ids: Iterable[str] | None) -> 
                 seen.add(key)
     else:
         targets = sorted(available.values(), key=str.casefold)[:3]
+
     if len(targets) < 3:
         raise ValueError("Controlled corruption requires at least 3 target documents in the dataframe.")
     return targets
@@ -43,11 +46,11 @@ def _age_days_for_year_2000(today: date) -> int:
 
 def corrupt_clean_dataframe(
     df: pd.DataFrame,
-    output_log_path,
+    output_log_path: str | Path,
     target_doc_ids: Iterable[str] | None = None,
     run_date: datetime | None = None,
 ) -> pd.DataFrame:
-    """Apply deterministic, auditable corruptions that overlap evaluation documents."""
+    """Apply deterministic corruptions that overlap frozen evaluation documents."""
     required = {
         "paper_id",
         "title",
@@ -72,6 +75,7 @@ def corrupt_clean_dataframe(
     today = effective_run_date.astimezone(UTC).date()
     scenarios: list[dict[str, Any]] = []
 
+    # Scenario 1: remove content from a frozen ground-truth record.
     damaged_mask = corrupted["paper_id"].astype(str).str.casefold() == damaged_id.casefold()
     original_summary_chars = int(corrupted.loc[damaged_mask, "summary"].astype(str).str.len().iloc[0])
     corrupted.loc[damaged_mask, "summary"] = ""
@@ -86,6 +90,24 @@ def corrupt_clean_dataframe(
         }
     )
 
+    # Scenario 2: truncate another frozen ground-truth title (from member 4's flow).
+    noisy_mask = corrupted["paper_id"].astype(str).str.casefold() == noisy_id.casefold()
+    original_title = str(corrupted.loc[noisy_mask, "title"].iloc[0])
+    truncated_title = original_title[: max(1, int(len(original_title) * 0.3))]
+    corrupted.loc[noisy_mask, "title"] = truncated_title
+    scenarios.append(
+        {
+            "scenario": "truncate_title",
+            "paper_ids": [noisy_id],
+            "rows_affected": int(noisy_mask.sum()),
+            "changes": {
+                "original_title_chars": len(original_title),
+                "new_title_chars": len(truncated_title),
+            },
+        }
+    )
+
+    # Scenario 3: make a selected document stale so freshness must fail.
     original_published = str(corrupted.loc[damaged_mask, "published"].iloc[0])
     original_age_days = int(corrupted.loc[damaged_mask, "age_days"].iloc[0])
     stale_age_days = _age_days_for_year_2000(today)
@@ -103,8 +125,10 @@ def corrupt_clean_dataframe(
         }
     )
 
-    # Rebuild the canonical text after blanking summary, then make two frozen-set documents noisy.
+    # Rebuild canonical text after corrupting the title and summary.
     corrupted["text_for_embedding"] = corrupted.apply(_embedding_text, axis=1)
+
+    # Scenario 4: inject strong unrelated noise into two evaluation documents.
     noisy_ids = [damaged_id, noisy_id]
     noise_mask = corrupted["paper_id"].astype(str).str.casefold().isin(
         {value.casefold() for value in noisy_ids}
@@ -133,8 +157,8 @@ def corrupt_clean_dataframe(
         }
     )
 
-    duplicate_mask = corrupted["paper_id"].astype(str).str.casefold() == noisy_id.casefold()
-    duplicate_rows = corrupted.loc[duplicate_mask].copy(deep=True)
+    # Scenario 5: append a duplicate while preserving its paper_id.
+    duplicate_rows = corrupted.loc[noisy_mask].copy(deep=True)
     corrupted = pd.concat([corrupted, duplicate_rows], ignore_index=True)
     scenarios.append(
         {
@@ -145,6 +169,7 @@ def corrupt_clean_dataframe(
         }
     )
 
+    # Scenario 6: remove a frozen ground-truth record so retrieval is affected.
     drop_mask = corrupted["paper_id"].astype(str).str.casefold() == dropped_id.casefold()
     dropped_rows = int(drop_mask.sum())
     corrupted = corrupted.loc[~drop_mask].reset_index(drop=True)
@@ -159,18 +184,27 @@ def corrupt_clean_dataframe(
 
     requested_keys = {str(value).casefold() for value in (target_doc_ids or [])}
     changed_ids = {paper_id.casefold() for scenario in scenarios for paper_id in scenario["paper_ids"]}
-    overlap_ids = sorted(
-        (requested_keys & changed_ids) if requested_keys else changed_ids,
-    )
+    overlap_ids = sorted((requested_keys & changed_ids) if requested_keys else changed_ids)
+    corruption_summary = {
+        scenario["scenario"]: {
+            "count": scenario["rows_affected"],
+            "paper_ids": scenario["paper_ids"],
+        }
+        for scenario in scenarios
+    }
     log = {
         "generated_at": now_utc().isoformat(),
         "strategy": "deterministic_frozen_ground_truth_overlap",
         "input_rows": len(df),
         "output_rows": len(corrupted),
+        "original_record_count": len(df),
+        "final_record_count": len(corrupted),
+        "record_count_delta": len(corrupted) - len(df),
         "target_ground_truth_doc_ids": targets,
         "overlap_ground_truth_doc_ids": overlap_ids,
         "scenario_count": len(scenarios),
         "scenarios": scenarios,
+        "corruptions": corruption_summary,
         "assertions": {
             "at_least_three_scenarios": len(scenarios) >= 3,
             "ground_truth_overlap": bool(overlap_ids),
