@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "data_classification": "observed_real_source_data",
+  "source": "Crossref REST API",
+  "endpoint": "https://api.crossref.org/works",
+  "request_url": "https://api.crossref.org/works?query=agentic+retrieval+augmented+generation+large+language+model&rows=24&filter=from-pub-date%3A2026-02-07%2Chas-abstract%3Atrue",
+  "query": "agentic retrieval augmented generation large language model",
+  "filter": "from-pub-date:2026-02-07,has-abstract:true",
+  "requested_rows": 24,
+  "retrieved_at_utc": "2026-08-06T04:09:35.928760+00:00",
+  "http_status": 200,
+  "http_response_date": "Thu, 06 Aug 2026 04:09:35 GMT",
+  "content_type": "application/json",
+  "crossref_status": "ok",
+  "crossref_message_type": "work-list",
+  "raw_item_count": 24,
+  "parsed_record_count": 24,
+  "raw_response_path": "data/raw/crossref_response.json",
+  "raw_response_sha256": "78790880f307f3f90927e304726fbe1cb5df36edfbccbc9e257c94126f60e6e6",
+  "parsed_records_path": "data/raw/crossref_records.json",
+  "parsed_records_sha256": "5564a8308df672f6f143be3d79f226be3ee8804ee6d2831e3bb51abace528c39"
+}

@@ -2,9 +2,10 @@
   "samples": 7,
   "retrieval_hit_rate": 0.5714285714285714,
   "mean_token_f1": 0.3099273607748184,
-  "judge_accuracy": 0.2857142857142857,
-  "mean_judge_score": 2.142857142857143,
-  "judge_mode": "heuristic_fallback",
+  "judge_accuracy": null,
+  "mean_judge_score": null,
+  "judge_samples": 0,
+  "judge_mode": "not_configured",
   "ragas": {
     "skipped": "Set RUN_RAGAS=1 to enable the slower Ragas pass."
   }

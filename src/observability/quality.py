@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -34,7 +34,9 @@ def _check(
     }
 
 
-def run_data_quality_checks(df: pd.DataFrame, settings: Settings, report_name: str) -> dict[str, Any]:
+def run_data_quality_checks(
+    df: pd.DataFrame, settings: Settings, report_name: str
+) -> dict[str, Any]:
     """Run deterministic completeness, uniqueness, validity, and freshness checks."""
     total_rows = len(df)
     checks: list[dict[str, Any]] = []
@@ -52,7 +54,9 @@ def run_data_quality_checks(df: pd.DataFrame, settings: Settings, report_name: s
             )
         )
 
-    paper_ids = df.loc[_non_blank_mask(df, "paper_id"), "paper_id"].astype(str).str.casefold()
+    paper_ids = (
+        df.loc[_non_blank_mask(df, "paper_id"), "paper_id"].astype(str).str.casefold()
+    )
     duplicate_ids = int(paper_ids.duplicated().sum())
     checks.append(
         _check(
@@ -111,12 +115,16 @@ def run_data_quality_checks(df: pd.DataFrame, settings: Settings, report_name: s
         "success": success,
         "checks": checks,
     }
-    safe_name = re.sub(r"[^a-zA-Z0-9_.-]+", "_", Path(str(report_name)).stem) or "quality"
+    safe_name = (
+        re.sub(r"[^a-zA-Z0-9_.-]+", "_", Path(str(report_name)).stem) or "quality"
+    )
     write_json(settings.paths.quality_dir / f"{safe_name}.json", payload)
     return payload
 
 
-def build_freshness_report(df: pd.DataFrame, settings: Settings, report_path) -> dict[str, Any]:
+def build_freshness_report(
+    df: pd.DataFrame, settings: Settings, report_path
+) -> dict[str, Any]:
     """Summarize publication-date coverage and threshold-based freshness."""
     total_rows = len(df)
     published = (
@@ -131,13 +139,22 @@ def build_freshness_report(df: pd.DataFrame, settings: Settings, report_path) ->
     )
     missing_published_rows = int(published.isna().sum())
     stale_rows = int((ages > settings.freshness_threshold_days).sum())
-    is_fresh = total_rows > 0 and missing_published_rows == 0 and ages.notna().all() and stale_rows == 0
+    is_fresh = (
+        total_rows > 0
+        and missing_published_rows == 0
+        and ages.notna().all()
+        and stale_rows == 0
+    )
 
     payload = {
         "generated_at": now_utc().isoformat(),
         "freshness_threshold_days": settings.freshness_threshold_days,
-        "latest_published": published.max().date().isoformat() if published.notna().any() else None,
-        "oldest_published": published.min().date().isoformat() if published.notna().any() else None,
+        "latest_published": published.max().date().isoformat()
+        if published.notna().any()
+        else None,
+        "oldest_published": published.min().date().isoformat()
+        if published.notna().any()
+        else None,
         "maximum_age_days": int(ages.max()) if ages.notna().any() else None,
         "missing_published_rows": missing_published_rows,
         "stale_rows": stale_rows,

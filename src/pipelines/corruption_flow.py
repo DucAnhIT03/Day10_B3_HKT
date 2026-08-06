@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -25,7 +25,8 @@ def _require_artifacts(paths: list[Path]) -> None:
     missing = [str(path) for path in paths if not path.exists()]
     if missing:
         raise FileNotFoundError(
-            "Checkpoint C4 requires a completed C3 baseline. Missing: " + ", ".join(missing)
+            "Checkpoint C4 requires a completed C3 baseline. Missing: "
+            + ", ".join(missing)
         )
 
 
@@ -73,7 +74,9 @@ def main() -> None:
     write_json(settings.paths.corrupted_clean_json, _json_records(corrupted_df))
 
     # Re-read the requested CSV artifact so evaluation exercises the persisted corrupted state.
-    corrupted_df = pd.read_csv(settings.paths.corrupted_clean_csv, keep_default_na=False)
+    corrupted_df = pd.read_csv(
+        settings.paths.corrupted_clean_csv, keep_default_na=False
+    )
     corrupted_index = LocalEmbeddingIndex.build(
         corrupted_df,
         settings,
@@ -139,9 +142,13 @@ def main() -> None:
     )
 
     if corrupted_quality["success"] or corrupted_freshness["is_fresh"]:
-        raise RuntimeError("Controlled corruption did not trigger the required observability failures.")
+        raise RuntimeError(
+            "Controlled corruption did not trigger the required observability failures."
+        )
     if not repaired_quality["success"] or not repaired_freshness["is_fresh"]:
-        raise RuntimeError("Raw-snapshot repair did not restore all observability gates.")
+        raise RuntimeError(
+            "Raw-snapshot repair did not restore all observability gates."
+        )
     print(
         "Corruption flow complete: "
         f"retrieval_hit_rate {baseline_metrics['retrieval_hit_rate']:.4f} -> "

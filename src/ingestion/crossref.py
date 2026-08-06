@@ -1,19 +1,19 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from datetime import date, datetime
+import hashlib
 import html
 import json
-from pathlib import Path
 import re
 import time
+from dataclasses import asdict, dataclass
+from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 import requests
 
 from core.config import Settings
 from core.utils import ensure_parent, normalize_whitespace, read_json, write_json
-
 
 CROSSREF_WORKS_URL = "https://api.crossref.org/works"
 RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
@@ -43,7 +43,9 @@ def _as_text(value: Any) -> str:
     if isinstance(value, str):
         return normalize_whitespace(value)
     if isinstance(value, (list, tuple)):
-        return normalize_whitespace(" ".join(_as_text(item) for item in value if item is not None))
+        return normalize_whitespace(
+            " ".join(_as_text(item) for item in value if item is not None)
+        )
     return normalize_whitespace(str(value))
 
 
@@ -72,7 +74,9 @@ def _format_crossref_date(value: Any) -> str:
     if not date_time:
         return ""
     try:
-        return datetime.fromisoformat(date_time.replace("Z", "+00:00")).date().isoformat()
+        return (
+            datetime.fromisoformat(date_time.replace("Z", "+00:00")).date().isoformat()
+        )
     except ValueError:
         match = re.match(r"^(\d{4}-\d{2}-\d{2})", date_time)
         return match.group(1) if match else ""
@@ -98,7 +102,9 @@ def _parse_authors(value: Any) -> list[str]:
                 name = _as_text([author.get("given"), author.get("family")])
         else:
             name = _as_text(author)
-        if name and name.casefold() not in {existing.casefold() for existing in authors}:
+        if name and name.casefold() not in {
+            existing.casefold() for existing in authors
+        }:
             authors.append(name)
     return authors
 
@@ -158,7 +164,9 @@ def parse_crossref_payload(payload: dict) -> list[PaperRecord]:
         if isinstance(categories_value, list):
             for category in categories_value:
                 text = _as_text(category)
-                if text and text.casefold() not in {existing.casefold() for existing in categories}:
+                if text and text.casefold() not in {
+                    existing.casefold() for existing in categories
+                }:
                     categories.append(text)
 
         records.append(
@@ -171,7 +179,13 @@ def parse_crossref_payload(payload: dict) -> list[PaperRecord]:
                 primary_category=categories[0] if categories else "",
                 published=_first_date(
                     item,
-                    ("published-print", "published-online", "published", "issued", "created"),
+                    (
+                        "published-print",
+                        "published-online",
+                        "published",
+                        "issued",
+                        "created",
+                    ),
                 ),
                 updated=_first_date(item, ("indexed", "deposited", "created")),
                 abs_url=abs_url,
@@ -241,6 +255,38 @@ def fetch_source_records(settings: Settings) -> list[PaperRecord]:
 
     records = parse_crossref_payload(payload)
     write_json(settings.paths.raw_records_json, [asdict(record) for record in records])
+    raw_items = payload.get("message", {}).get("items", [])
+    write_json(
+        settings.paths.raw_provenance_json,
+        {
+            "schema_version": 1,
+            "data_classification": "observed_real_source_data",
+            "source": "Crossref REST API",
+            "endpoint": CROSSREF_WORKS_URL,
+            "request_url": response.url,
+            "query": settings.source_query,
+            "filter": settings.source_filter,
+            "requested_rows": settings.max_results,
+            "retrieved_at_utc": datetime.now(UTC).isoformat(),
+            "http_status": response.status_code,
+            "http_response_date": response.headers.get("Date", ""),
+            "content_type": response.headers.get("Content-Type", ""),
+            "crossref_status": payload.get("status", ""),
+            "crossref_message_type": payload.get("message-type", ""),
+            "raw_item_count": len(raw_items) if isinstance(raw_items, list) else 0,
+            "parsed_record_count": len(records),
+            "raw_response_path": str(
+                settings.paths.raw_api_response.relative_to(settings.paths.project_dir)
+            ).replace("\\", "/"),
+            "raw_response_sha256": hashlib.sha256(response.content).hexdigest(),
+            "parsed_records_path": str(
+                settings.paths.raw_records_json.relative_to(settings.paths.project_dir)
+            ).replace("\\", "/"),
+            "parsed_records_sha256": hashlib.sha256(
+                settings.paths.raw_records_json.read_bytes()
+            ).hexdigest(),
+        },
+    )
     return records
 
 

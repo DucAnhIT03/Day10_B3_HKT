@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
 import html
 import re
+from datetime import UTC, datetime
 from typing import Any
 
 import pandas as pd
 
 from core.utils import normalize_whitespace
 from ingestion.crossref import PaperRecord
-
 
 MIN_SUMMARY_CHARS = 100
 CLEAN_COLUMNS = [
@@ -47,7 +46,9 @@ def _author_name(value: Any) -> str:
         name = value.get("name")
         if name:
             return _clean_text(name)
-        return _clean_text(" ".join(str(value.get(key, "")) for key in ("given", "family")))
+        return _clean_text(
+            " ".join(str(value.get(key, "")) for key in ("given", "family"))
+        )
     return _clean_text(value)
 
 
@@ -76,7 +77,9 @@ def _iso_date(value: Any) -> tuple[str, pd.Timestamp | None]:
     return timestamp.date().isoformat(), timestamp
 
 
-def build_clean_dataframe(records: list[PaperRecord], run_date: datetime) -> pd.DataFrame:
+def build_clean_dataframe(
+    records: list[PaperRecord], run_date: datetime
+) -> pd.DataFrame:
     """Normalize raw records into the stable schema consumed by retrieval."""
     if run_date.tzinfo is None:
         run_date = run_date.replace(tzinfo=UTC)
@@ -100,7 +103,11 @@ def build_clean_dataframe(records: list[PaperRecord], run_date: datetime) -> pd.
 
         published, published_timestamp = _iso_date(record.published)
         updated, _ = _iso_date(record.updated)
-        age_days = (run_day - published_timestamp.date()).days if published_timestamp is not None else None
+        age_days = (
+            (run_day - published_timestamp.date()).days
+            if published_timestamp is not None
+            else None
+        )
         authors_joined = ", ".join(authors)
         categories_joined = ", ".join(categories)
 

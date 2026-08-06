@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from statistics import mean
 import os
 import sys
 import types
+from dataclasses import dataclass
+from statistics import mean
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-from core.config import Settings
+from core.config import Settings, require_llm_credentials
 from core.utils import normalize_whitespace, read_json, write_json
 from retrieval.embeddings import MiniLMEmbeddings
 from retrieval.index import LocalEmbeddingIndex
@@ -18,9 +18,10 @@ from retrieval.qa import answer_question
 
 
 class JudgeVerdict(BaseModel):
-    score: int = Field(ge=1, le=5)
-    correct: bool
+    score: int | None = Field(default=None, ge=1, le=5)
+    correct: bool | None = None
     reasoning: str
+    mode: str = "llm"
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,9 @@ def _token_f1(reference: str, prediction: str) -> float:
     return 2 * precision * recall / (precision + recall)
 
 
-def _judge_answer(settings: Settings, question: str, reference: str, prediction: str) -> JudgeVerdict:
+def _judge_answer(
+    settings: Settings, question: str, reference: str, prediction: str
+) -> JudgeVerdict:
     prompt = f"""
 Evaluate the model answer against the reference answer.
 
@@ -58,14 +61,21 @@ Return:
 - short reasoning
 """.strip()
     try:
-        llm = build_llm(settings=settings, temperature=0.0).with_structured_output(JudgeVerdict)
-        return llm.invoke(prompt)
-    except Exception:
-        score = 5 if _token_f1(reference, prediction) >= 0.95 else 3 if _token_f1(reference, prediction) >= 0.5 else 1
+        require_llm_credentials(settings)
+    except RuntimeError as exc:
         return JudgeVerdict(
-            score=score,
-            correct=score >= 3,
-            reasoning="Fallback heuristic judge used because the LLM evaluator was unavailable.",
+            reasoning=f"LLM judge was not run: {exc}",
+            mode="not_configured",
+        )
+    try:
+        llm = build_llm(settings=settings, temperature=0.0).with_structured_output(
+            JudgeVerdict
+        )
+        return llm.invoke(prompt)
+    except Exception as exc:
+        return JudgeVerdict(
+            reasoning=f"LLM judge failed; no synthetic score was generated: {type(exc).__name__}",
+            mode="failed",
         )
 
 
@@ -80,7 +90,12 @@ def _run_ragas(settings: Settings, answers: list[dict[str, Any]]) -> dict[str, A
             shim.ChatVertexAI = type("ChatVertexAI", (), {})
             sys.modules["langchain_community.chat_models.vertexai"] = shim
         from ragas import evaluate
-        from ragas.metrics import answer_relevancy, context_precision, context_recall, faithfulness
+        from ragas.metrics import (
+            answer_relevancy,
+            context_precision,
+            context_recall,
+            faithfulness,
+        )
 
         dataset = Dataset.from_dict(
             {
@@ -115,8 +130,13 @@ def evaluate_pipeline(
 
     for item in test_set:
         result = answer_question(item["question"], settings=settings, index=index)
-        judge = _judge_answer(settings, item["question"], item["ground_truth"], result.answer)
-        retrieval_hit = any(doc_id in item["ground_truth_doc_ids"] for doc_id in result.retrieved_doc_ids)
+        judge = _judge_answer(
+            settings, item["question"], item["ground_truth"], result.answer
+        )
+        retrieval_hit = any(
+            doc_id in item["ground_truth_doc_ids"]
+            for doc_id in result.retrieved_doc_ids
+        )
         answers.append(
             {
                 "id": item["id"],
@@ -127,28 +147,49 @@ def evaluate_pipeline(
                 "answer": result.answer,
                 "retrieved_doc_ids": result.retrieved_doc_ids,
                 "retrieved_contexts": result.retrieved_contexts,
+                "retrieval_mode": result.retrieval_mode,
+                "answer_mode": result.answer_mode,
+                "answer_source_doc_id": result.answer_source_doc_id,
+                "answer_source_field": result.answer_source_field,
                 "retrieval_hit": retrieval_hit,
                 "token_f1": _token_f1(item["ground_truth"], result.answer),
                 "judge": judge.model_dump(),
             }
         )
 
-    fallback_samples = sum(
-        item["judge"]["reasoning"].startswith("Fallback heuristic judge") for item in answers
-    )
-    judge_mode = (
-        "heuristic_fallback"
-        if fallback_samples == len(answers)
-        else "llm"
-        if fallback_samples == 0
-        else "mixed"
-    )
+    judged_answers = [
+        item
+        for item in answers
+        if item["judge"].get("mode") == "llm"
+        and item["judge"].get("score") is not None
+        and item["judge"].get("correct") is not None
+    ]
+    judge_modes = {item["judge"].get("mode", "failed") for item in answers}
+    if judge_modes == {"llm"}:
+        judge_mode = "llm"
+    elif "llm" in judge_modes:
+        judge_mode = "mixed"
+    elif judge_modes == {"not_configured"}:
+        judge_mode = "not_configured"
+    else:
+        judge_mode = "unavailable"
     summary = {
         "samples": len(answers),
-        "retrieval_hit_rate": mean(1.0 if item["retrieval_hit"] else 0.0 for item in answers),
+        "retrieval_hit_rate": mean(
+            1.0 if item["retrieval_hit"] else 0.0 for item in answers
+        ),
         "mean_token_f1": mean(item["token_f1"] for item in answers),
-        "judge_accuracy": mean(1.0 if item["judge"]["correct"] else 0.0 for item in answers),
-        "mean_judge_score": mean(item["judge"]["score"] for item in answers),
+        "judge_accuracy": (
+            mean(1.0 if item["judge"]["correct"] else 0.0 for item in judged_answers)
+            if judged_answers
+            else None
+        ),
+        "mean_judge_score": (
+            mean(item["judge"]["score"] for item in judged_answers)
+            if judged_answers
+            else None
+        ),
+        "judge_samples": len(judged_answers),
         "judge_mode": judge_mode,
     }
     summary["ragas"] = _run_ragas(settings, answers)

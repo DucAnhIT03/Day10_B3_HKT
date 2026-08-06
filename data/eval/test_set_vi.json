@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "data_classification": "vietnamese_display_translation_derived_from_frozen_real_data",
+  "used_for_metrics": false,
+  "source_test_set_path": "data/eval/test_set.json",
+  "source_test_set_sha256": "036377b42e442681192f0c6daa4ec21ca6da9419ef923116012f8060c3bbaa43",
+  "items": [
+    {
+      "id": "q1",
+      "question_vi": "Trọng tâm chính của bài báo này là gì?",
+      "ground_truth_vi": "Việc chẩn đoán các tổn thương xương hàm trong X-quang miệng - hàm - mặt vẫn khó khăn do các đặc điểm hình ảnh chồng lấp và yêu cầu kết hợp suy luận lâm sàng."
+    },
+    {
+      "id": "q2",
+      "question_vi": "Trọng tâm chính của bài báo này là gì?",
+      "ground_truth_vi": "Dù mô hình ngôn ngữ lớn có khả năng sinh nội dung, các mô hình tổng quát thường thiếu nền tảng kiến thức chuyên ngành, dẫn đến hiện tượng bịa đặt thông tin trong các bối cảnh rủi ro cao."
+    },
+    {
+      "id": "q3",
+      "question_vi": "Trọng tâm chính của bài báo này là gì?",
+      "ground_truth_vi": "Khi kho công cụ của tác tử mô hình ngôn ngữ lớn tăng từ hàng chục lên hàng trăm endpoint, cách truy xuất phẳng coi kho này như danh sách phi cấu trúc sẽ gây quá tải ngữ cảnh, va chạm ngữ nghĩa giữa các miền và làm giảm độ chính xác khi chọn công cụ."
+    },
+    {
+      "id": "q4",
+      "question_vi": "Ai là các tác giả của bài báo này?",
+      "ground_truth_vi": "Soroush Baseri Saadi, Jonas Ver Berne, Rocharles Cavalcante Fontenele, Peter Claes, Reinhilde Jacobs"
+    },
+    {
+      "id": "q5",
+      "question_vi": "Ai là các tác giả của bài báo này?",
+      "ground_truth_vi": "Joseph Cheung, Pengze Li, Anshum Patel, SaiKrishna Vallamchetla, Het Contractor, Hayden Heninger, Cui Tao"
+    },
+    {
+      "id": "q6",
+      "question_vi": "Bài báo này được xuất bản vào ngày nào?",
+      "ground_truth_vi": "2026-07-13"
+    },
+    {
+      "id": "q7",
+      "question_vi": "Bài báo này được xuất bản vào ngày nào?",
+      "ground_truth_vi": "2026-05-08"
+    }
+  ],
+  "answers_vi_by_source_text": {
+    "Large Language Models (LLMs) that rely solely on parametric memory learned through training have demonstrated strong performance in biomedical question-answering, but their tendency to hallucinate facts and the difficulty of adjusting and adding to the learned knowledge limit their usefulness in clinical settings.": "Các mô hình ngôn ngữ lớn chỉ dựa vào bộ nhớ tham số học được khi huấn luyện có thể hoạt động tốt trong hỏi đáp y sinh, nhưng xu hướng bịa đặt thông tin và khó bổ sung hoặc điều chỉnh kiến thức làm hạn chế tính hữu ích của chúng trong môi trường lâm sàng."
+  },
+  "empty_answer_vi": "Không có câu trả lời vì dữ liệu nguồn cần thiết đã bị thiếu hoặc bị làm rỗng ở trạng thái này."
+}

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-import os
 
 from dotenv import load_dotenv
 
@@ -14,6 +14,7 @@ class Paths:
     workspace_dir: Path
     raw_api_response: Path
     raw_records_json: Path
+    raw_provenance_json: Path
     clean_csv: Path
     clean_json: Path
     chroma_dir: Path
@@ -25,6 +26,7 @@ class Paths:
     repaired_clean_json: Path
     repaired_embeddings_json: Path
     eval_testset: Path
+    eval_testset_vietnamese: Path
     baseline_metrics: Path
     baseline_answers: Path
     demo_answers: Path
@@ -73,7 +75,9 @@ def load_settings(project_dir: Path | None = None) -> Settings:
     root = (project_dir or Path(__file__).resolve().parents[2]).resolve()
     workspace = root.parent
     freshness_threshold_days = 180
-    source_from_date = (datetime.now(UTC).date() - timedelta(days=freshness_threshold_days)).isoformat()
+    source_from_date = (
+        datetime.now(UTC).date() - timedelta(days=freshness_threshold_days)
+    ).isoformat()
 
     load_dotenv(workspace / ".env")
     load_dotenv(root / ".env", override=False)
@@ -84,25 +88,35 @@ def load_settings(project_dir: Path | None = None) -> Settings:
         workspace_dir=workspace,
         raw_api_response=data_dir / "raw" / "crossref_response.json",
         raw_records_json=data_dir / "raw" / "crossref_records.json",
+        raw_provenance_json=data_dir / "raw" / "crossref_provenance.json",
         clean_csv=data_dir / "clean" / "papers_clean.csv",
         clean_json=data_dir / "clean" / "papers_clean.json",
         chroma_dir=data_dir / "chroma",
         embeddings_json=data_dir / "embeddings" / "papers_embeddings.json",
         corrupted_clean_csv=data_dir / "clean" / "papers_corrupted.csv",
         corrupted_clean_json=data_dir / "clean" / "papers_corrupted.json",
-        corrupted_embeddings_json=data_dir / "embeddings" / "papers_embeddings_corrupted.json",
+        corrupted_embeddings_json=data_dir
+        / "embeddings"
+        / "papers_embeddings_corrupted.json",
         repaired_clean_csv=data_dir / "clean" / "papers_repaired.csv",
         repaired_clean_json=data_dir / "clean" / "papers_repaired.json",
-        repaired_embeddings_json=data_dir / "embeddings" / "papers_embeddings_repaired.json",
+        repaired_embeddings_json=data_dir
+        / "embeddings"
+        / "papers_embeddings_repaired.json",
         eval_testset=data_dir / "eval" / "test_set.json",
+        eval_testset_vietnamese=data_dir / "eval" / "test_set_vi.json",
         baseline_metrics=data_dir / "results" / "baseline_metrics.json",
         baseline_answers=data_dir / "results" / "baseline_answers.json",
         demo_answers=data_dir / "results" / "agent_demo_answers.json",
         quality_dir=data_dir / "quality",
         gx_dir=data_dir / "quality" / "gx",
         freshness_report=data_dir / "quality" / "freshness_report.json",
-        corrupted_freshness_report=data_dir / "quality" / "corrupted_freshness_report.json",
-        repaired_freshness_report=data_dir / "quality" / "repaired_freshness_report.json",
+        corrupted_freshness_report=data_dir
+        / "quality"
+        / "corrupted_freshness_report.json",
+        repaired_freshness_report=data_dir
+        / "quality"
+        / "repaired_freshness_report.json",
         baseline_report=data_dir / "reports" / "phase1_report.md",
         corruption_log=data_dir / "results" / "corruption_log.json",
         corrupted_metrics=data_dir / "results" / "corrupted_metrics.json",
@@ -119,7 +133,9 @@ def load_settings(project_dir: Path | None = None) -> Settings:
         openai_api_key=os.getenv("OPENAI_API_KEY"),
         anthropic_api_key=os.getenv("ANTHROPIC_API_KEY"),
         openrouter_api_key=os.getenv("OPENROUTER_API_KEY"),
-        openrouter_base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
+        openrouter_base_url=os.getenv(
+            "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"
+        ),
         ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
         custom_llm_api_key=os.getenv("CUSTOM_LLM_API_KEY"),
         custom_llm_base_url=os.getenv("CUSTOM_LLM_BASE_URL"),
@@ -134,7 +150,8 @@ def load_settings(project_dir: Path | None = None) -> Settings:
         top_k=4,
         freshness_threshold_days=freshness_threshold_days,
         refresh_source=os.getenv("REFRESH_SOURCE", "").lower() in {"1", "true", "yes"},
-        refresh_test_set=os.getenv("REFRESH_TEST_SET", "").lower() in {"1", "true", "yes"},
+        refresh_test_set=os.getenv("REFRESH_TEST_SET", "").lower()
+        in {"1", "true", "yes"},
         paths=paths,
     )
 
@@ -165,7 +182,9 @@ def require_llm_credentials(settings: Settings) -> None:
     if provider == "openrouter":
         if settings.openrouter_api_key:
             return
-        raise RuntimeError("OPENROUTER_API_KEY is required when LLM_PROVIDER=openrouter.")
+        raise RuntimeError(
+            "OPENROUTER_API_KEY is required when LLM_PROVIDER=openrouter."
+        )
     if provider == "ollama":
         return
     if provider == "custom":

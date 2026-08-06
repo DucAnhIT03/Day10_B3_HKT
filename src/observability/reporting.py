@@ -7,6 +7,8 @@ from core.utils import write_text
 
 
 def _display(value: Any) -> str:
+    if value is None:
+        return "N/A"
     if isinstance(value, float):
         return f"{value:.4f}"
     if isinstance(value, (dict, list)):
@@ -30,7 +32,10 @@ def generate_phase1_report(
         "| Field | Value |",
         "| --- | --- |",
     ]
-    lines.extend(f"| {_display(key)} | {_display(value)} |" for key, value in source_summary.items())
+    lines.extend(
+        f"| {_display(key)} | {_display(value)} |"
+        for key, value in source_summary.items()
+    )
 
     lines.extend(
         [
@@ -47,6 +52,7 @@ def generate_phase1_report(
         "mean_token_f1",
         "judge_accuracy",
         "mean_judge_score",
+        "judge_samples",
         "judge_mode",
         "ragas",
     ):
@@ -86,7 +92,9 @@ def generate_phase1_report(
             "| --- | --- |",
         ]
     )
-    lines.extend(f"| {_display(key)} | {_display(value)} |" for key, value in freshness.items())
+    lines.extend(
+        f"| {_display(key)} | {_display(value)} |" for key, value in freshness.items()
+    )
     lines.extend(
         [
             "",
@@ -121,7 +129,11 @@ def generate_corruption_report(
     baseline_freshness = baseline_freshness or {"status": "UNKNOWN"}
 
     def failed_checks(payload: dict[str, Any]) -> str:
-        names = [check["name"] for check in payload.get("checks", []) if not check.get("success")]
+        names = [
+            check["name"]
+            for check in payload.get("checks", [])
+            if not check.get("success")
+        ]
         return ", ".join(names) if names else "None"
 
     metric_rows = [
@@ -130,6 +142,7 @@ def generate_corruption_report(
         "mean_token_f1",
         "judge_accuracy",
         "mean_judge_score",
+        "judge_samples",
         "judge_mode",
     ]
     lines = [
@@ -184,12 +197,12 @@ def generate_corruption_report(
             "",
         ]
     )
-    retrieval_drop = baseline_metrics.get("retrieval_hit_rate", 0.0) - corrupted_metrics.get(
+    retrieval_drop = baseline_metrics.get(
         "retrieval_hit_rate", 0.0
-    )
-    retrieval_recovery = repaired_metrics.get("retrieval_hit_rate", 0.0) - corrupted_metrics.get(
+    ) - corrupted_metrics.get("retrieval_hit_rate", 0.0)
+    retrieval_recovery = repaired_metrics.get(
         "retrieval_hit_rate", 0.0
-    )
+    ) - corrupted_metrics.get("retrieval_hit_rate", 0.0)
     token_drop = baseline_metrics.get("mean_token_f1", 0.0) - corrupted_metrics.get(
         "mean_token_f1", 0.0
     )
@@ -200,8 +213,10 @@ def generate_corruption_report(
             f"- Repair recovered **{retrieval_recovery:.4f}** retrieval-hit-rate points.",
             (
                 "- Repair restored the baseline RAG metrics and all observability gates."
-                if repaired_metrics.get("retrieval_hit_rate") == baseline_metrics.get("retrieval_hit_rate")
-                and repaired_metrics.get("mean_token_f1") == baseline_metrics.get("mean_token_f1")
+                if repaired_metrics.get("retrieval_hit_rate")
+                == baseline_metrics.get("retrieval_hit_rate")
+                and repaired_metrics.get("mean_token_f1")
+                == baseline_metrics.get("mean_token_f1")
                 and repaired_quality.get("success")
                 and repaired_freshness.get("is_fresh")
                 else "- Repair did not fully restore every baseline signal; inspect the artifacts."

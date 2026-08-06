@@ -1,5 +1,8 @@
 {
-  "generated_at": "2026-08-06T02:59:38.587118+00:00",
+  "generated_at": "2026-08-06T04:13:17.443422+00:00",
+  "data_classification": "controlled_corruption_derived_from_real_crossref_snapshot",
+  "is_observed_source_data": false,
+  "base_dataset": "data/clean/papers_clean.json",
   "strategy": "deterministic_frozen_ground_truth_overlap",
   "input_rows": 24,
   "output_rows": 24,

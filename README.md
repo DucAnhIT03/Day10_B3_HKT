@@ -1,76 +1,77 @@
-# Day 10 - Data Pipeline & Data Observability
+# Ngày 10 - Quy trình và giám sát dữ liệu
 
 ## Mục tiêu bài lab
 
-Bài lab mô phỏng quy trình xây dựng và vận hành data pipeline cho một hệ thống RAG sử dụng dữ liệu bài báo học thuật từ Crossref.
+Bài thực hành mô phỏng quy trình xây dựng và vận hành luồng dữ liệu cho một hệ thống RAG sử dụng dữ liệu bài báo học thuật từ Crossref.
 
 Học viên sẽ thực hiện toàn bộ vòng đời dữ liệu:
 
-- Lấy dữ liệu từ nguồn bên ngoài và lưu lại raw artifacts để có thể truy vết.
-- Làm sạch, chuẩn hóa và chuyển dữ liệu sang schema phù hợp cho embedding.
-- Tạo embedding, nạp dữ liệu vào ChromaDB và dùng corpus này để trả lời câu hỏi.
-- Xây evaluation set và đo chất lượng retrieval/câu trả lời trên dữ liệu sạch.
-- Chủ động tạo các lỗi dữ liệu như thiếu bản ghi, summary rỗng, text nhiễu, ngày cũ và duplicate.
-- Đo ảnh hưởng của dữ liệu lỗi lên chất lượng agent bằng cùng một evaluation set.
-- Repair dữ liệu từ nguồn raw, chạy đánh giá lại và so sánh ba trạng thái: baseline, corrupted và repaired.
-- Tạo data quality report, freshness report và báo cáo so sánh để phát hiện vấn đề trước khi người dùng nhận câu trả lời sai.
+- Lấy dữ liệu từ nguồn bên ngoài và lưu lại các tệp dữ liệu thô để có thể truy vết.
+- Làm sạch, chuẩn hóa và chuyển dữ liệu sang cấu trúc phù hợp để tạo vector biểu diễn.
+- Tạo vector biểu diễn, nạp dữ liệu vào ChromaDB và dùng kho dữ liệu này để trả lời câu hỏi.
+- Xây bộ câu hỏi đánh giá và đo chất lượng truy xuất/câu trả lời trên dữ liệu sạch.
+- Chủ động tạo các lỗi như thiếu bản ghi, tóm tắt rỗng, văn bản nhiễu, ngày cũ và dữ liệu trùng.
+- Đo ảnh hưởng của dữ liệu lỗi lên chất lượng tác tử bằng cùng một bộ câu hỏi đánh giá.
+- Phục hồi dữ liệu từ nguồn thô, chạy đánh giá lại và so sánh ba trạng thái: đối chứng, bị nhiễu và đã phục hồi.
+- Tạo báo cáo chất lượng, độ tươi mới và báo cáo so sánh để phát hiện vấn đề trước khi người dùng nhận câu trả lời sai.
 
-Trọng tâm của bài không chỉ là làm cho ETL chạy được. Học viên phải **chứng minh bằng artifact và metrics rằng chất lượng dữ liệu ảnh hưởng trực tiếp đến chất lượng của RAG/agent**, đồng thời cho thấy pipeline có thể phát hiện và phục hồi sau lỗi dữ liệu.
+Trọng tâm của bài không chỉ là làm cho ETL chạy được. Học viên phải **chứng minh bằng tệp minh chứng và chỉ số rằng chất lượng dữ liệu ảnh hưởng trực tiếp đến chất lượng của RAG/tác tử**, đồng thời cho thấy pipeline có thể phát hiện và phục hồi sau lỗi dữ liệu.
 
 ## Luồng thực hiện và đầu ra
 
-Pipeline hoàn chỉnh đi theo luồng:
+Quy trình hoàn chỉnh đi theo luồng:
 
 ```text
 Crossref API
-    -> raw data
-    -> cleaned data
-    -> embedding + ChromaDB
-    -> RAG evaluation
-    -> quality/freshness reports
-    -> corrupt data
-    -> evaluate impact
-    -> repair from raw data
-    -> compare baseline/corrupted/repaired
+    -> dữ liệu thô
+    -> dữ liệu sạch
+    -> vector biểu diễn + ChromaDB
+    -> đánh giá RAG
+    -> báo cáo chất lượng/độ tươi mới
+    -> dữ liệu bị nhiễu
+    -> đánh giá tác động
+    -> phục hồi từ dữ liệu thô
+    -> so sánh đối chứng/bị nhiễu/đã phục hồi
 ```
 
 Kết thúc bài lab, học viên cần có:
 
-- Baseline pipeline chạy end-to-end trên dữ liệu sạch.
-- Corruption flow tạo được dữ liệu lỗi có chủ đích.
-- Repaired pipeline phục hồi dữ liệu và chạy đánh giá lại.
-- Metrics và câu trả lời của agent ở cả ba trạng thái để đối chiếu.
-- Data quality, freshness và comparison reports trong `data/`.
+- Quy trình đối chứng chạy từ đầu đến cuối trên dữ liệu sạch.
+- Quy trình gây nhiễu tạo được dữ liệu lỗi có chủ đích.
+- Quy trình phục hồi dựng lại dữ liệu và chạy đánh giá lại.
+- Chỉ số và câu trả lời của tác tử ở cả ba trạng thái để đối chiếu.
+- Báo cáo chất lượng, độ tươi mới và so sánh trong `data/`.
 
 Xem yêu cầu chi tiết tại:
 
 - [Hướng dẫn từng bước](Guide.md)
+- [Hướng dẫn làm sạch, bộ đánh giá và xử lý dữ liệu nhiễu](HUONG_DAN_CLEANING_TESTSET_VA_XU_LY_NHIEU.md)
 - [Rubric chấm điểm](Rubric.md)
 
 ## 1. Yêu cầu trước khi bắt đầu
 
 - **Python 3.11, 3.12 hoặc 3.13** (theo `pyproject.toml` và `uv.lock`)
-- Khuyến nghị dùng [uv](https://docs.astral.sh/uv/getting-started/installation/) để cài đúng dependency từ lockfile
-- Internet để lấy dữ liệu từ Crossref và tải embedding model lần đầu
-- API key của ít nhất một LLM provider nếu chạy các bước có gọi LLM
+- Khuyến nghị dùng [uv](https://docs.astral.sh/uv/getting-started/installation/) để cài đúng thư viện từ file khóa phiên bản
+- Internet để lấy dữ liệu từ Crossref và tải mô hình biểu diễn lần đầu
+- Khóa API của ít nhất một nhà cung cấp LLM nếu chạy các bước có gọi LLM
 
-Nếu máy có nhiều phiên bản Python, hãy chọn Python trong khoảng 3.11-3.13 trước khi cài dependency.
+Nếu máy có nhiều phiên bản Python, hãy chọn Python trong khoảng 3.11-3.13 trước khi cài thư viện.
 
 ## 2. Cài môi trường
 
 ### Cách A - Dùng uv (khuyến nghị)
 
-Tại thư mục gốc của project:
+Tại thư mục gốc của dự án:
 
 ```bash
 uv sync
 ```
 
-`uv sync` tạo môi trường `.venv`, cài project và dependency theo `uv.lock`.
+`uv sync` tạo môi trường `.venv`, cài dự án và các thư viện theo `uv.lock`.
 
 ### Cách B - Dùng pip
 
-Tạo và kích hoạt virtual environment.
+Tạo và kích hoạt môi trường ảo.
 
 Windows PowerShell:
 
@@ -90,7 +91,7 @@ python -m pip install --upgrade pip
 python -m pip install -e .
 ```
 
-> Không chỉ chạy `pip install -r requirements.txt`: lệnh đó cài các thư viện nhưng không cài package nằm trong `src/`. `pip install -e .` cài cả project và dependency cần thiết.
+> Không chỉ chạy `pip install -r requirements.txt`: lệnh đó cài các thư viện nhưng không cài gói nằm trong `src/`. `pip install -e .` cài cả dự án và các thư viện cần thiết.
 
 ## 3. Cấu hình `.env`
 
@@ -108,34 +109,34 @@ macOS/Linux:
 cp .env.example .env
 ```
 
-Mặc định project dùng Gemini:
+Mặc định dự án dùng Gemini:
 
 ```dotenv
 LLM_PROVIDER=gemini
 LLM_MODEL=gemini-2.5-flash
-GOOGLE_API_KEY=your_key_here
+GOOGLE_API_KEY=dien_khoa_cua_ban_tai_day
 ```
 
-Project cũng hỗ trợ `openai`, `anthropic`, `openrouter`, `ollama` và OpenAI-compatible custom endpoint. Chỉ điền credential của provider bạn sử dụng.
+Dự án cũng hỗ trợ `openai`, `anthropic`, `openrouter`, `ollama` và endpoint tùy chỉnh tương thích OpenAI. Chỉ điền thông tin xác thực của nhà cung cấp bạn sử dụng.
 
-Không commit `.env`, API key hoặc secret lên GitHub.
+Không commit `.env`, khóa API hoặc bí mật lên GitHub.
 
-## 4. Hiểu starter trước khi code
+## 4. Hiểu mã khởi đầu trước khi lập trình
 
 Các thư mục chính:
 
 | Thư mục              | Chức năng                                       |
 | ---------------------- | ------------------------------------------------- |
-| `src/core/`          | Cấu hình, đường dẫn và utility dùng chung |
-| `src/ingestion/`     | Lấy dữ liệu Crossref, cleaning và corruption  |
-| `src/retrieval/`     | Embedding, ChromaDB, LLM providers và agent      |
-| `src/evaluation/`    | Tạo test set và tính metrics                   |
-| `src/observability/` | Data quality, freshness và báo cáo             |
-| `src/pipelines/`     | Điều phối baseline flow và corruption flow    |
-| `script/`            | Hai entrypoint để chạy pipeline                |
-| `data/`              | Artifact sinh ra khi chạy lab                    |
+| `src/core/`          | Cấu hình, đường dẫn và tiện ích dùng chung |
+| `src/ingestion/`     | Lấy dữ liệu Crossref, làm sạch và gây nhiễu |
+| `src/retrieval/`     | Vector biểu diễn, ChromaDB, nhà cung cấp LLM và tác tử |
+| `src/evaluation/`    | Tạo bộ câu hỏi và tính chỉ số |
+| `src/observability/` | Kiểm tra chất lượng, độ tươi mới và tạo báo cáo |
+| `src/pipelines/`     | Điều phối quy trình đối chứng và gây nhiễu |
+| `script/`            | Hai điểm vào để chạy pipeline |
+| `data/`              | Tệp minh chứng sinh ra khi chạy bài thực hành |
 
-Starter cố ý chứa `TODO(student)` và `NotImplementedError`. Đây là trạng thái mong đợi, không phải lỗi setup.
+Mã khởi đầu cố ý chứa `TODO(student)` và `NotImplementedError`. Đây là trạng thái mong đợi, không phải lỗi cài đặt.
 
 Tìm tất cả phần cần hoàn thành:
 
@@ -157,18 +158,18 @@ macOS/Linux:
 grep -RInE 'TODO\(student\)|NotImplementedError' src
 ```
 
-Hoặc dùng chức năng Search của VS Code với từ khóa `TODO(student)`.
+Hoặc dùng chức năng tìm kiếm của VS Code với từ khóa `TODO(student)`.
 
 ## 5. Thứ tự thực hiện
 
-### Pha 1 - Baseline với dữ liệu sạch
+### Pha 1 - Đối chứng với dữ liệu sạch
 
-1. Implement Crossref ingestion trong `src/ingestion/crossref.py`.
-2. Implement cleaning trong `src/ingestion/cleaning.py`.
-3. Tạo evaluation set trong `src/evaluation/testset.py`.
-4. Implement quality/freshness checks và report trong `src/observability/`.
+1. Hoàn thiện bước lấy dữ liệu Crossref trong `src/ingestion/crossref.py`.
+2. Hoàn thiện bước làm sạch trong `src/ingestion/cleaning.py`.
+3. Tạo bộ câu hỏi đánh giá trong `src/evaluation/testset.py`.
+4. Hoàn thiện kiểm tra chất lượng/độ tươi mới và báo cáo trong `src/observability/`.
 5. Ghép các bước trong `src/pipelines/phase1.py`.
-6. Chạy baseline:
+6. Chạy trạng thái đối chứng:
 
 ```bash
 uv run python script/run_phase1.py
@@ -180,13 +181,13 @@ Nếu dùng pip và đã kích hoạt `.venv`:
 python script/run_phase1.py
 ```
 
-### Pha 2 - Corruption, repair và comparison
+### Pha 2 - Gây nhiễu, phục hồi và so sánh
 
-Chỉ bắt đầu pha này sau khi baseline chạy thành công.
+Chỉ bắt đầu pha này sau khi trạng thái đối chứng chạy thành công.
 
-1. Implement corruption trong `src/ingestion/corruption.py`.
-2. Ghép corruption, evaluation, repair và comparison trong `src/pipelines/corruption_flow.py`.
-3. Chạy flow:
+1. Hoàn thiện logic gây nhiễu trong `src/ingestion/corruption.py`.
+2. Ghép các bước gây nhiễu, đánh giá, phục hồi và so sánh trong `src/pipelines/corruption_flow.py`.
+3. Chạy quy trình:
 
 ```bash
 uv run python script/run_corruption_flow.py
@@ -200,19 +201,19 @@ python script/run_corruption_flow.py
 
 ## 6. Kiểm tra kết quả
 
-Sau baseline, tối thiểu cần kiểm tra:
+Sau trạng thái đối chứng, tối thiểu cần kiểm tra:
 
-- `data/raw/`: raw response và records từ Crossref
-- `data/clean/`: cleaned CSV/JSON
-- `data/embeddings/`: embedding manifest
-- `data/eval/`: evaluation test set
-- `data/results/baseline_metrics.json`: metrics của baseline
-- `data/quality/`: data quality và freshness report
-- `data/reports/phase1_report.md`: báo cáo baseline
+- `data/raw/`: phản hồi thô, bản ghi và manifest nguồn gốc từ Crossref
+- `data/clean/`: dữ liệu CSV/JSON đã làm sạch
+- `data/embeddings/`: file cấu hình của vector biểu diễn
+- `data/eval/`: bộ câu hỏi đánh giá
+- `data/results/baseline_metrics.json`: chỉ số của trạng thái đối chứng
+- `data/quality/`: báo cáo chất lượng và độ tươi mới
+- `data/reports/phase1_report.md`: báo cáo đối chứng
 
-Sau corruption flow, kiểm tra thêm:
+Sau quy trình gây nhiễu, kiểm tra thêm:
 
-- corrupted/repaired dataset và metrics trong `data/`
+- dữ liệu và chỉ số của trạng thái bị nhiễu/đã phục hồi trong `data/`
 - `data/results/corruption_log.json`
 - `data/reports/corruption_report.md`
 
@@ -222,49 +223,49 @@ Các chỉ số trọng tâm:
 - `mean_token_f1`
 - `judge_accuracy`
 - `mean_judge_score`
-- trạng thái data quality và freshness
+- trạng thái chất lượng dữ liệu và độ tươi mới
 
-Mục tiêu không chỉ là pipeline chạy xong, mà phải có bằng chứng cho thấy data corruption làm thay đổi chất lượng agent và repair giúp khôi phục chất lượng.
+Mục tiêu không chỉ là pipeline chạy xong, mà phải có bằng chứng cho thấy dữ liệu nhiễu làm thay đổi chất lượng tác tử và bước phục hồi giúp lấy lại chất lượng.
 
-## 7. Lỗi setup thường gặp
+## 7. Lỗi cài đặt thường gặp
 
 | Triệu chứng                                         | Nguyên nhân thường gặp                          | Cách kiểm tra/xử lý                                                             |
 | ----------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `requires a different Python`                       | Python nằm ngoài khoảng 3.11-3.13                 | Chạy`python --version`, chọn Python phù hợp rồi tạo lại `.venv`          |
-| `No module named 'pipelines'`                       | Mới cài`requirements.txt`, chưa cài project    | Trong`.venv`, chạy `python -m pip install -e .`                                |
-| `GOOGLE_API_KEY is required`                        | Provider mặc định là Gemini nhưng chưa có key | Điền`GOOGLE_API_KEY` hoặc đổi `LLM_PROVIDER` sang provider đã cấu hình |
-| `NotImplementedError: Student task...`              | Chạm tới phần starter chưa implement             | Mở đúng file được ghi trong traceback và hoàn thành`TODO(student)`       |
-| Crossref trả`429`/`503`                          | Rate limit hoặc lỗi tạm thời                     | Implement retry/backoff theo yêu cầu trong`src/ingestion/crossref.py`           |
-| Chạy corruption flow nhưng thiếu baseline artifact | Chưa chạy xong Pha 1                               | Chạy baseline và kiểm tra`data/results/baseline_metrics.json` trước          |
+| `No module named 'pipelines'` | Mới cài `requirements.txt`, chưa cài dự án | Trong `.venv`, chạy `python -m pip install -e .` |
+| `GOOGLE_API_KEY is required` | Nhà cung cấp mặc định là Gemini nhưng chưa có khóa | Điền `GOOGLE_API_KEY` hoặc đổi `LLM_PROVIDER` sang nhà cung cấp đã cấu hình |
+| `NotImplementedError: Student task...` | Chạm tới phần mã khởi đầu chưa hoàn thiện | Mở đúng file được ghi trong traceback và hoàn thành `TODO(student)` |
+| Crossref trả `429`/`503` | Bị giới hạn tần suất hoặc lỗi tạm thời | Kiểm tra cơ chế thử lại/backoff trong `src/ingestion/crossref.py` |
+| Chạy quy trình gây nhiễu nhưng thiếu tệp đối chứng | Chưa chạy xong Pha 1 | Chạy đối chứng và kiểm tra `data/results/baseline_metrics.json` trước |
 
 ## 8. Checklist trước khi nộp
 
 - [ ] Cài đặt được trên môi trường sạch bằng một trong hai cách ở trên
-- [ ] Baseline pipeline chạy end-to-end
-- [ ] Corruption flow chạy sau baseline
-- [ ] Có đầy đủ raw, clean, embedding, evaluation, quality và report artifacts
-- [ ] Metrics/report khớp với artifact thực tế
-- [ ] Chứng minh được before/corrupted/repaired bằng số liệu
-- [ ] Không có API key hoặc `.env` trong Git
+- [ ] Quy trình đối chứng chạy từ đầu đến cuối
+- [ ] Quy trình gây nhiễu chạy sau đối chứng
+- [ ] Có đầy đủ dữ liệu thô, dữ liệu sạch, vector biểu diễn, bộ đánh giá, kiểm tra chất lượng và báo cáo
+- [ ] Chỉ số/báo cáo khớp với tệp minh chứng thực tế
+- [ ] Chứng minh được ba trạng thái đối chứng/bị nhiễu/đã phục hồi bằng số liệu
+- [ ] Không có khóa API hoặc `.env` trong Git
 - [ ] Đã đối chiếu [Rubric.md](Rubric.md)
 
-## 9. Dashboard và kiểm thử tự động
+## 9. Bảng điều khiển và kiểm thử tự động
 
-Sau khi chạy baseline và corruption flow, mở dashboard evidence:
+Sau khi chạy đối chứng và quy trình gây nhiễu, mở bảng điều khiển minh chứng:
 
 ```bash
 python -m streamlit run streamlit_app.py
 ```
 
-Dashboard đọc trực tiếp các artifact trong `data/` và cung cấp:
+Bảng điều khiển đọc trực tiếp các tệp minh chứng trong `data/` và cung cấp:
 
-- bảng so sánh Baseline - Corrupted - Repaired;
-- quality/freshness checks theo từng trạng thái;
-- trình duyệt frozen evaluation set và câu trả lời;
-- trình duyệt clean/corrupted/repaired corpus;
-- corruption audit log và generated reports.
+- bảng so sánh Đối chứng - Bị nhiễu - Đã phục hồi;
+- kiểm tra chất lượng/độ tươi mới theo từng trạng thái;
+- trình duyệt bộ đánh giá đã đóng băng và câu trả lời;
+- trình duyệt kho dữ liệu sạch/bị nhiễu/đã phục hồi;
+- nhật ký kiểm toán dữ liệu nhiễu và các báo cáo đã tạo.
 
-Chạy test contract và smoke test giao diện:
+Chạy kiểm thử hợp đồng dữ liệu và kiểm thử nhanh giao diện:
 
 ```bash
 python -m pytest -q

@@ -1,18 +1,20 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import pandas as pd
 
 from core.utils import now_utc, write_json
 
-
 NOISE_MARKER = "[CORRUPTED-NOISE]"
 
 
-def _ordered_targets(df: pd.DataFrame, target_doc_ids: Iterable[str] | None) -> list[str]:
+def _ordered_targets(
+    df: pd.DataFrame, target_doc_ids: Iterable[str] | None
+) -> list[str]:
     available = {str(value).casefold(): str(value) for value in df["paper_id"]}
     requested = list(target_doc_ids or [])
     if requested:
@@ -26,7 +28,9 @@ def _ordered_targets(df: pd.DataFrame, target_doc_ids: Iterable[str] | None) -> 
     else:
         targets = sorted(available.values(), key=str.casefold)[:3]
     if len(targets) < 3:
-        raise ValueError("Controlled corruption requires at least 3 target documents in the dataframe.")
+        raise ValueError(
+            "Controlled corruption requires at least 3 target documents in the dataframe."
+        )
     return targets
 
 
@@ -59,7 +63,9 @@ def corrupt_clean_dataframe(
     }
     missing = sorted(required.difference(df.columns))
     if missing:
-        raise ValueError(f"Clean dataframe is missing corruption columns: {', '.join(missing)}")
+        raise ValueError(
+            f"Clean dataframe is missing corruption columns: {', '.join(missing)}"
+        )
     if df.empty:
         raise ValueError("Cannot corrupt an empty dataframe.")
 
@@ -72,8 +78,12 @@ def corrupt_clean_dataframe(
     today = effective_run_date.astimezone(UTC).date()
     scenarios: list[dict[str, Any]] = []
 
-    damaged_mask = corrupted["paper_id"].astype(str).str.casefold() == damaged_id.casefold()
-    original_summary_chars = int(corrupted.loc[damaged_mask, "summary"].astype(str).str.len().iloc[0])
+    damaged_mask = (
+        corrupted["paper_id"].astype(str).str.casefold() == damaged_id.casefold()
+    )
+    original_summary_chars = int(
+        corrupted.loc[damaged_mask, "summary"].astype(str).str.len().iloc[0]
+    )
     corrupted.loc[damaged_mask, "summary"] = ""
     if "summary_chars" in corrupted.columns:
         corrupted.loc[damaged_mask, "summary_chars"] = 0
@@ -82,7 +92,10 @@ def corrupt_clean_dataframe(
             "scenario": "blank_summary",
             "paper_ids": [damaged_id],
             "rows_affected": int(damaged_mask.sum()),
-            "changes": {"original_summary_chars": original_summary_chars, "new_summary_chars": 0},
+            "changes": {
+                "original_summary_chars": original_summary_chars,
+                "new_summary_chars": 0,
+            },
         }
     )
 
@@ -106,8 +119,11 @@ def corrupt_clean_dataframe(
     # Rebuild the canonical text after blanking summary, then make two frozen-set documents noisy.
     corrupted["text_for_embedding"] = corrupted.apply(_embedding_text, axis=1)
     noisy_ids = [damaged_id, noisy_id]
-    noise_mask = corrupted["paper_id"].astype(str).str.casefold().isin(
-        {value.casefold() for value in noisy_ids}
+    noise_mask = (
+        corrupted["paper_id"]
+        .astype(str)
+        .str.casefold()
+        .isin({value.casefold() for value in noisy_ids})
     )
     noise_payload = (
         f" {NOISE_MARKER} lottery weather football cryptocurrency "
@@ -115,10 +131,14 @@ def corrupt_clean_dataframe(
     ).strip()
     original_embedding_chars = {
         str(row.paper_id): len(str(row.text_for_embedding))
-        for row in corrupted.loc[noise_mask, ["paper_id", "text_for_embedding"]].itertuples(index=False)
+        for row in corrupted.loc[
+            noise_mask, ["paper_id", "text_for_embedding"]
+        ].itertuples(index=False)
     }
     corrupted.loc[noise_mask, "text_for_embedding"] = (
-        noise_payload + " " + corrupted.loc[noise_mask, "text_for_embedding"].astype(str)
+        noise_payload
+        + " "
+        + corrupted.loc[noise_mask, "text_for_embedding"].astype(str)
     )
     scenarios.append(
         {
@@ -133,7 +153,9 @@ def corrupt_clean_dataframe(
         }
     )
 
-    duplicate_mask = corrupted["paper_id"].astype(str).str.casefold() == noisy_id.casefold()
+    duplicate_mask = (
+        corrupted["paper_id"].astype(str).str.casefold() == noisy_id.casefold()
+    )
     duplicate_rows = corrupted.loc[duplicate_mask].copy(deep=True)
     corrupted = pd.concat([corrupted, duplicate_rows], ignore_index=True)
     scenarios.append(
@@ -145,7 +167,9 @@ def corrupt_clean_dataframe(
         }
     )
 
-    drop_mask = corrupted["paper_id"].astype(str).str.casefold() == dropped_id.casefold()
+    drop_mask = (
+        corrupted["paper_id"].astype(str).str.casefold() == dropped_id.casefold()
+    )
     dropped_rows = int(drop_mask.sum())
     corrupted = corrupted.loc[~drop_mask].reset_index(drop=True)
     scenarios.append(
@@ -158,12 +182,19 @@ def corrupt_clean_dataframe(
     )
 
     requested_keys = {str(value).casefold() for value in (target_doc_ids or [])}
-    changed_ids = {paper_id.casefold() for scenario in scenarios for paper_id in scenario["paper_ids"]}
+    changed_ids = {
+        paper_id.casefold()
+        for scenario in scenarios
+        for paper_id in scenario["paper_ids"]
+    }
     overlap_ids = sorted(
         (requested_keys & changed_ids) if requested_keys else changed_ids,
     )
     log = {
         "generated_at": now_utc().isoformat(),
+        "data_classification": "controlled_corruption_derived_from_real_crossref_snapshot",
+        "is_observed_source_data": False,
+        "base_dataset": "data/clean/papers_clean.json",
         "strategy": "deterministic_frozen_ground_truth_overlap",
         "input_rows": len(df),
         "output_rows": len(corrupted),

@@ -26,7 +26,9 @@ def build_test_set(df: pd.DataFrame, output_path) -> list[dict[str, Any]]:
     }
     missing_columns = sorted(required_columns.difference(df.columns))
     if missing_columns:
-        raise ValueError(f"Clean dataframe is missing columns: {', '.join(missing_columns)}")
+        raise ValueError(
+            f"Clean dataframe is missing columns: {', '.join(missing_columns)}"
+        )
 
     usable = df.copy()
     usable = usable[
@@ -36,7 +38,9 @@ def build_test_set(df: pd.DataFrame, output_path) -> list[dict[str, Any]]:
     ]
     usable = usable.sort_values(by=["paper_id"], kind="stable").reset_index(drop=True)
     if len(usable) < 3:
-        raise ValueError("At least 3 clean papers are required to build a useful frozen test set.")
+        raise ValueError(
+            "At least 3 clean papers are required to build a useful frozen test set."
+        )
 
     # Use a bounded, deterministic subset so rebuilding from the same clean snapshot is stable.
     selected = usable.head(5).to_dict(orient="records")
@@ -56,7 +60,9 @@ def build_test_set(df: pd.DataFrame, output_path) -> list[dict[str, Any]]:
         authors = _cell_text(row["authors_joined"])
         if authors:
             title = _cell_text(row["title"])
-            candidates.append((f"Who authored '{title}'?", authors, _cell_text(row["paper_id"])))
+            candidates.append(
+                (f"Who authored '{title}'?", authors, _cell_text(row["paper_id"]))
+            )
         if len(candidates) >= 5:
             break
 
@@ -65,7 +71,11 @@ def build_test_set(df: pd.DataFrame, output_path) -> list[dict[str, Any]]:
         if published:
             title = _cell_text(row["title"])
             candidates.append(
-                (f"When was '{title}' published?", published, _cell_text(row["paper_id"]))
+                (
+                    f"When was '{title}' published?",
+                    published,
+                    _cell_text(row["paper_id"]),
+                )
             )
         if len(candidates) >= 7:
             break
@@ -98,7 +108,9 @@ def build_test_set(df: pd.DataFrame, output_path) -> list[dict[str, Any]]:
             if len(candidates) >= 5:
                 break
     if len(candidates) < 5:
-        raise ValueError("Could not create at least 5 answerable questions from the clean data.")
+        raise ValueError(
+            "Could not create at least 5 answerable questions from the clean data."
+        )
 
     test_set = [
         {
@@ -108,7 +120,9 @@ def build_test_set(df: pd.DataFrame, output_path) -> list[dict[str, Any]]:
             "ground_truth": ground_truth,
             "ground_truth_doc_ids": [paper_id],
         }
-        for index, (question, ground_truth, paper_id) in enumerate(candidates[:10], start=1)
+        for index, (question, ground_truth, paper_id) in enumerate(
+            candidates[:10], start=1
+        )
     ]
     write_json(Path(output_path), test_set)
     return test_set

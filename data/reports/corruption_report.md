@@ -7,9 +7,10 @@
 | samples | 7 | 7 | 7 |
 | retrieval_hit_rate | 1.0000 | 0.5714 | 1.0000 |
 | mean_token_f1 | 1.0000 | 0.3099 | 1.0000 |
-| judge_accuracy | 1.0000 | 0.2857 | 1.0000 |
-| mean_judge_score | 5 | 2.1429 | 5 |
-| judge_mode | heuristic_fallback | heuristic_fallback | heuristic_fallback |
+| judge_accuracy | N/A | N/A | N/A |
+| mean_judge_score | N/A | N/A | N/A |
+| judge_samples | 0 | 0 | 0 |
+| judge_mode | not_configured | not_configured | not_configured |
 
 ## Observability comparison
 
