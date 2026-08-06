@@ -62,7 +62,7 @@ Crossref API
 | Cleaning          | [Input]        | [Các quy tắc chính]     | [Đường dẫn artifact] | [Thành viên] |
 | Embedding/index   | [Input]        | [Model/index config]       | [Đường dẫn artifact] | [Thành viên] |
 | Evaluation        | [Input]        | [Test set và metrics]     | [Đường dẫn artifact] | [Thành viên] |
-| Observability     | [Input]        | [Quality/freshness checks] | [Đường dẫn artifact] | [Thành viên] |
+| Observability     | Cleaned/corrupted/repaired DataFrame | Kiểm tra completeness, uniqueness, validity, freshness; tổng hợp báo cáo Markdown | `data/quality/*.json`, `data/reports/phase1_report.md`, `data/reports/corruption_report.md` | Phan Văn Hiếu |
 | Corruption/repair | [Input]        | [Corruption và repair]    | [Đường dẫn artifact] | [Thành viên] |
 | Orchestration     | [Input]        | [Thứ tự chạy]           | [Reports/metrics]        | [Thành viên] |
 
@@ -187,8 +187,8 @@ Giải thích vì sao test set được giữ nguyên khi đánh giá baseline, 
 | Embedding manifest/index | `data/embeddings/`                   | [Có/Thiếu] | [Ghi chú] |
 | Evaluation set           | `data/eval/`                         | [Có/Thiếu] | [Ghi chú] |
 | Baseline metrics         | `data/results/baseline_metrics.json` | [Có/Thiếu] | [Ghi chú] |
-| Quality/freshness        | `data/quality/`                      | [Có/Thiếu] | [Ghi chú] |
-| Baseline report          | `data/reports/phase1_report.md`      | [Có/Thiếu] | [Ghi chú] |
+| Quality/freshness        | `data/quality/`                      | Có | Baseline PASS; corrupted FAIL; repaired PASS |
+| Baseline report          | `data/reports/phase1_report.md`      | Có | Có bảng metrics, quality checks, freshness và diễn giải metric |
 
 ### Baseline metrics
 
@@ -202,22 +202,47 @@ Giải thích vì sao test set được giữ nguyên khi đánh giá baseline, 
 
 ## 8. Data quality và freshness
 
+### Phần thực hiện của Phan Văn Hiếu
+
+Phan Văn Hiếu phụ trách module Observability gồm `src/observability/quality.py` và
+`src/observability/reporting.py`. Phần triển khai nhận các DataFrame ở ba trạng thái
+baseline, corrupted và repaired để thực hiện các quality gate có tính xác định, theo dõi
+độ tươi mới của dữ liệu và xuất bằng chứng JSON/Markdown. Hai hàm
+`run_data_quality_checks` và `build_freshness_report` ghi kết quả vào `data/quality/`;
+`generate_phase1_report` và `generate_corruption_report` tổng hợp chất lượng dữ liệu,
+freshness và RAG metrics thành báo cáo có thể audit trong `data/reports/`.
+
 ### Quality checks
 
 | Check        | Quality dimension | Ngưỡng/kỳ vọng | Kết quả baseline      | Bằng chứng |
 | ------------ | ----------------- | ------------------ | ----------------------- | ------------ |
-| [Tên check] | [Dimension]       | [Ngưỡng]         | [Pass/Fail + giá trị] | [Artifact]   |
-| [Tên check] | [Dimension]       | [Ngưỡng]         | [Pass/Fail + giá trị] | [Artifact]   |
+| `row_count` | Volume | Số dòng `> 0` | PASS — 24 records | `data/quality/baseline_quality.json` |
+| `paper_id_completeness` | Completeness | 100% không rỗng | PASS — 24/24 | `data/quality/baseline_quality.json` |
+| `title_completeness` | Completeness | 100% không rỗng | PASS — 24/24 | `data/quality/baseline_quality.json` |
+| `summary_completeness` | Completeness | 100% không rỗng | PASS — 24/24 | `data/quality/baseline_quality.json` |
+| `text_for_embedding_completeness` | Completeness | 100% không rỗng | PASS — 24/24 | `data/quality/baseline_quality.json` |
+| `published_completeness` | Completeness | 100% không rỗng | PASS — 24/24 | `data/quality/baseline_quality.json` |
+| `paper_id_uniqueness` | Uniqueness | Không có ID trùng | PASS — 0 duplicate | `data/quality/baseline_quality.json` |
+| `summary_min_length` | Validity | Summary dài tối thiểu 100 ký tự | PASS — ngắn nhất 826 ký tự | `data/quality/baseline_quality.json` |
+| `publication_freshness` | Freshness | Mọi `age_days <= 180` | PASS — lớn nhất 175 ngày | `data/quality/baseline_quality.json` |
+
+Ở trạng thái corrupted, module phát hiện đúng bốn quality gate bị lỗi:
+`summary_completeness`, `paper_id_uniqueness`, `summary_min_length` và
+`publication_freshness`. Sau khi repair từ raw snapshot, toàn bộ các gate trở lại PASS.
 
 ### Freshness
 
 | Thuộc tính               | Giá trị                           |
 | -------------------------- | ----------------------------------- |
-| Freshness được đo tại | [Dataset/index/artifact]            |
-| Timestamp mới nhất       | [Giá trị]                         |
-| Ngưỡng freshness         | [Giá trị]                         |
-| Trạng thái baseline      | [Fresh/Stale/Unknown]               |
-| Lý do                     | [Giải thích dựa trên số liệu] |
+| Freshness được đo tại | Trường `published` và `age_days` của cleaned DataFrame; artifact `data/quality/freshness_report.json` |
+| Timestamp mới nhất       | `2026-08-01` |
+| Ngưỡng freshness         | 180 ngày |
+| Trạng thái baseline      | PASS/Fresh |
+| Lý do                     | 24/24 ngày hợp lệ, không có dòng stale; `maximum_age_days = 175` |
+
+Controlled corruption đổi ngày của một tài liệu thành `2000-01-01`, làm
+`maximum_age_days` tăng lên 9.714 và freshness chuyển sang FAIL. Repair dựng lại dữ liệu
+từ raw snapshot đã đưa số dòng stale về 0 và freshness trở lại PASS.
 
 ## 9. Corruption scenarios và repair
 
@@ -244,13 +269,13 @@ Giải thích cách repair đảm bảo dữ liệu được phục hồi từ n
 | `mean_token_f1`        |      [ ] |       [ ] |      [ ] |                      [ ] |             [ ] | [Nhận xét] |
 | `judge_accuracy`       |      [ ] |       [ ] |      [ ] |                      [ ] |             [ ] | [Nhận xét] |
 | `mean_judge_score`     |      [ ] |       [ ] |      [ ] |                      [ ] |             [ ] | [Nhận xét] |
-| Quality checks pass/fail |      [ ] |       [ ] |      [ ] |                      [ ] |             [ ] | [Nhận xét] |
-| Freshness status         |      [ ] |       [ ] |      [ ] |                      [ ] |             [ ] | [Nhận xét] |
+| Quality checks pass/fail | PASS | FAIL | PASS | 4 checks chuyển sang FAIL | Phục hồi toàn bộ | Phát hiện summary rỗng/ngắn, ID trùng và publication stale |
+| Freshness status         | PASS | FAIL | PASS | 1 stale row, tuổi lớn nhất 9.714 ngày | Phục hồi hoàn toàn | Repair đưa stale rows về 0 và tuổi lớn nhất về 175 ngày |
 
 Nêu ít nhất hai kết luận có quan hệ nhân quả được hỗ trợ bởi artifacts:
 
-1. [Corruption/data change] → [quality/freshness signal] → [retrieval/answer metric].
-2. [Repair action] → [quality/freshness recovery] → [agent metric recovery hoặc lý do chưa recovery].
+1. Xóa summary, tạo duplicate, làm stale ngày xuất bản và gây nhiễu/xóa tài liệu thuộc frozen ground truth → quality và freshness chuyển PASS thành FAIL → `retrieval_hit_rate` giảm từ 1,0000 xuống 0,5714 và `mean_token_f1` giảm từ 1,0000 xuống 0,3099.
+2. Dựng lại cleaned data từ `data/raw/crossref_records.json` → quality và freshness phục hồi từ FAIL thành PASS → `retrieval_hit_rate` và `mean_token_f1` cùng trở lại 1,0000.
 
 Không kết luận corruption “có tác động” nếu số liệu không cho thấy thay đổi. Nếu kết quả khác kỳ vọng, mô tả giả thuyết và cách nhóm đã kiểm tra.
 

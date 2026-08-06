@@ -14,7 +14,7 @@
 | embedding_model | sentence-transformers/all-MiniLM-L6-v2 |
 | embedding_dimensions | 384 |
 | chroma_collection | papers-baseline |
-| run_at_utc | 2026-08-06T02:40:47.106606+00:00 |
+| run_at_utc | 2026-08-06T03:40:04.439950+00:00 |
 
 ## RAG evaluation
 
@@ -27,6 +27,12 @@
 | mean_judge_score | 5 |
 | judge_mode | heuristic_fallback |
 | ragas | {"skipped": "Set RUN_RAGAS=1 to enable the slower Ragas pass."} |
+
+## Metric interpretation
+
+- **Retrieval hit rate** measures the retrieval/vector-search component: a question is a hit when at least one expected `ground_truth_doc_ids` value appears in the top-k documents returned by ChromaDB. It does not, by itself, prove that the final answer is correct.
+- **Token F1** measures lexical overlap between the generated answer and the frozen ground truth. Even when retrieval finds the correct paper, an LLM may paraphrase, add context, omit words, or use different word forms, so a semantically correct answer can score below 1.0.
+- A Token F1 of 1.0 is possible only when the compared token content matches exactly. If this baseline reaches 1.0 in heuristic-fallback mode, it reflects deterministic extraction from the source text and should not be assumed for free-form LLM answers.
 
 ## Data quality
 
@@ -50,7 +56,7 @@ Overall status: **PASS**
 
 | Field | Value |
 | --- | --- |
-| generated_at | 2026-08-06T02:40:56.948731+00:00 |
+| generated_at | 2026-08-06T03:40:20.385005+00:00 |
 | freshness_threshold_days | 180 |
 | latest_published | 2026-08-01 |
 | oldest_published | 2026-02-12 |
