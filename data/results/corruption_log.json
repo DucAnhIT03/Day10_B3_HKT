@@ -1,0 +1,88 @@
+{
+  "generated_at": "2026-08-06T02:46:06.955272+00:00",
+  "strategy": "deterministic_frozen_ground_truth_overlap",
+  "input_rows": 24,
+  "output_rows": 24,
+  "target_ground_truth_doc_ids": [
+    "10.1007/s10278-026-02086-9",
+    "10.1093/sleep/zsag091.0346",
+    "10.1111/exsy.70341"
+  ],
+  "overlap_ground_truth_doc_ids": [
+    "10.1007/s10278-026-02086-9",
+    "10.1093/sleep/zsag091.0346",
+    "10.1111/exsy.70341"
+  ],
+  "scenario_count": 5,
+  "scenarios": [
+    {
+      "scenario": "blank_summary",
+      "paper_ids": [
+        "10.1093/sleep/zsag091.0346"
+      ],
+      "rows_affected": 1,
+      "changes": {
+        "original_summary_chars": 2491,
+        "new_summary_chars": 0
+      }
+    },
+    {
+      "scenario": "stale_date",
+      "paper_ids": [
+        "10.1093/sleep/zsag091.0346"
+      ],
+      "rows_affected": 1,
+      "changes": {
+        "published": {
+          "before": "2026-05-08",
+          "after": "2000-01-01"
+        },
+        "age_days": {
+          "before": 90,
+          "after": 9714
+        }
+      }
+    },
+    {
+      "scenario": "add_noise",
+      "paper_ids": [
+        "10.1093/sleep/zsag091.0346",
+        "10.1111/exsy.70341"
+      ],
+      "rows_affected": 2,
+      "changes": {
+        "marker": "[CORRUPTED-NOISE]",
+        "original_embedding_chars": {
+          "10.1111/exsy.70341": 1720,
+          "10.1093/sleep/zsag091.0346": 231
+        },
+        "noise_chars_added": 3479
+      }
+    },
+    {
+      "scenario": "duplicate_records",
+      "paper_ids": [
+        "10.1111/exsy.70341"
+      ],
+      "rows_affected": 1,
+      "changes": {
+        "id_preserved": true,
+        "rows_appended": 1
+      }
+    },
+    {
+      "scenario": "drop_ground_truth_record",
+      "paper_ids": [
+        "10.1007/s10278-026-02086-9"
+      ],
+      "rows_affected": 1,
+      "changes": {
+        "rows_removed": 1
+      }
+    }
+  ],
+  "assertions": {
+    "at_least_three_scenarios": true,
+    "ground_truth_overlap": true
+  }
+}

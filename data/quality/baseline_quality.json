@@ -1,0 +1,106 @@
+{
+  "report_name": "baseline_quality",
+  "generated_at": "2026-08-06T02:40:56.944019+00:00",
+  "total_rows": 24,
+  "status": "PASS",
+  "success": true,
+  "checks": [
+    {
+      "name": "row_count",
+      "dimension": "volume",
+      "status": "PASS",
+      "success": true,
+      "observed": 24,
+      "expected": "> 0"
+    },
+    {
+      "name": "paper_id_completeness",
+      "dimension": "completeness",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "complete_rows": 24,
+        "total_rows": 24
+      },
+      "expected": "100% non-blank"
+    },
+    {
+      "name": "title_completeness",
+      "dimension": "completeness",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "complete_rows": 24,
+        "total_rows": 24
+      },
+      "expected": "100% non-blank"
+    },
+    {
+      "name": "summary_completeness",
+      "dimension": "completeness",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "complete_rows": 24,
+        "total_rows": 24
+      },
+      "expected": "100% non-blank"
+    },
+    {
+      "name": "text_for_embedding_completeness",
+      "dimension": "completeness",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "complete_rows": 24,
+        "total_rows": 24
+      },
+      "expected": "100% non-blank"
+    },
+    {
+      "name": "published_completeness",
+      "dimension": "completeness",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "complete_rows": 24,
+        "total_rows": 24
+      },
+      "expected": "100% non-blank"
+    },
+    {
+      "name": "paper_id_uniqueness",
+      "dimension": "uniqueness",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "duplicate_rows": 0,
+        "total_rows": 24
+      },
+      "expected": "0 duplicates"
+    },
+    {
+      "name": "summary_min_length",
+      "dimension": "validity",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "short_rows": 0,
+        "minimum_chars": 826
+      },
+      "expected": ">= 100 characters"
+    },
+    {
+      "name": "publication_freshness",
+      "dimension": "freshness",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "missing_age_rows": 0,
+        "stale_rows": 0,
+        "maximum_age_days": 175
+      },
+      "expected": "all age_days <= 180"
+    }
+  ]
+}

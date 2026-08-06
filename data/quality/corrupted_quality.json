@@ -1,0 +1,106 @@
+{
+  "report_name": "corrupted_quality",
+  "generated_at": "2026-08-06T02:46:23.901865+00:00",
+  "total_rows": 24,
+  "status": "FAIL",
+  "success": false,
+  "checks": [
+    {
+      "name": "row_count",
+      "dimension": "volume",
+      "status": "PASS",
+      "success": true,
+      "observed": 24,
+      "expected": "> 0"
+    },
+    {
+      "name": "paper_id_completeness",
+      "dimension": "completeness",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "complete_rows": 24,
+        "total_rows": 24
+      },
+      "expected": "100% non-blank"
+    },
+    {
+      "name": "title_completeness",
+      "dimension": "completeness",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "complete_rows": 24,
+        "total_rows": 24
+      },
+      "expected": "100% non-blank"
+    },
+    {
+      "name": "summary_completeness",
+      "dimension": "completeness",
+      "status": "FAIL",
+      "success": false,
+      "observed": {
+        "complete_rows": 23,
+        "total_rows": 24
+      },
+      "expected": "100% non-blank"
+    },
+    {
+      "name": "text_for_embedding_completeness",
+      "dimension": "completeness",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "complete_rows": 24,
+        "total_rows": 24
+      },
+      "expected": "100% non-blank"
+    },
+    {
+      "name": "published_completeness",
+      "dimension": "completeness",
+      "status": "PASS",
+      "success": true,
+      "observed": {
+        "complete_rows": 24,
+        "total_rows": 24
+      },
+      "expected": "100% non-blank"
+    },
+    {
+      "name": "paper_id_uniqueness",
+      "dimension": "uniqueness",
+      "status": "FAIL",
+      "success": false,
+      "observed": {
+        "duplicate_rows": 1,
+        "total_rows": 24
+      },
+      "expected": "0 duplicates"
+    },
+    {
+      "name": "summary_min_length",
+      "dimension": "validity",
+      "status": "FAIL",
+      "success": false,
+      "observed": {
+        "short_rows": 1,
+        "minimum_chars": 0
+      },
+      "expected": ">= 100 characters"
+    },
+    {
+      "name": "publication_freshness",
+      "dimension": "freshness",
+      "status": "FAIL",
+      "success": false,
+      "observed": {
+        "missing_age_rows": 0,
+        "stale_rows": 1,
+        "maximum_age_days": 9714
+      },
+      "expected": "all age_days <= 180"
+    }
+  ]
+}

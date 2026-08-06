@@ -1,0 +1,12 @@
+{
+  "generated_at": "2026-08-06T02:46:23.919583+00:00",
+  "freshness_threshold_days": 180,
+  "latest_published": "2026-08-01",
+  "oldest_published": "2000-01-01",
+  "maximum_age_days": 9714,
+  "missing_published_rows": 0,
+  "stale_rows": 1,
+  "total_rows": 24,
+  "is_fresh": false,
+  "status": "FAIL"
+}
