@@ -11,3 +11,5 @@ python-dotenv>=1.0.1
 ragas>=0.3.0
 requests>=2.32.3
 sentence-transformers>=5.0.0
+streamlit>=1.60.0
+starlette>=0.40.0,<1.0.0

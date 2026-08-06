@@ -87,10 +87,10 @@ macOS/Linux:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e 
+python -m pip install -e .
 ```
 
-> Không chỉ chạy `pip install -r requirements.txt`: lệnh đó cài các thư viện nhưng không cài package nằm trong `src/`.  ` cài cả project và dependency cần thiết.
+> Không chỉ chạy `pip install -r requirements.txt`: lệnh đó cài các thư viện nhưng không cài package nằm trong `src/`. `pip install -e .` cài cả project và dependency cần thiết.
 
 ## 3. Cấu hình `.env`
 
@@ -247,3 +247,27 @@ Mục tiêu không chỉ là pipeline chạy xong, mà phải có bằng chứng
 - [ ] Chứng minh được before/corrupted/repaired bằng số liệu
 - [ ] Không có API key hoặc `.env` trong Git
 - [ ] Đã đối chiếu [Rubric.md](Rubric.md)
+
+## 9. Dashboard và kiểm thử tự động
+
+Sau khi chạy baseline và corruption flow, mở dashboard evidence:
+
+```bash
+python -m streamlit run streamlit_app.py
+```
+
+Dashboard đọc trực tiếp các artifact trong `data/` và cung cấp:
+
+- bảng so sánh Baseline - Corrupted - Repaired;
+- quality/freshness checks theo từng trạng thái;
+- trình duyệt frozen evaluation set và câu trả lời;
+- trình duyệt clean/corrupted/repaired corpus;
+- corruption audit log và generated reports.
+
+Chạy test contract và smoke test giao diện:
+
+```bash
+python -m pytest -q
+```
+
+Các mẫu `report/group_report.md` và `report/individual_report.md` vẫn cần được nhóm điền thông tin thành viên, phân công và phần nhận xét cá nhân trước khi nộp.

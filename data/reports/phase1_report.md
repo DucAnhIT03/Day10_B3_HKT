@@ -14,7 +14,7 @@
 | embedding_model | sentence-transformers/all-MiniLM-L6-v2 |
 | embedding_dimensions | 384 |
 | chroma_collection | papers-baseline |
-| run_at_utc | 2026-08-06T02:40:47.106606+00:00 |
+| run_at_utc | 2026-08-06T02:58:36.763846+00:00 |
 
 ## RAG evaluation
 
@@ -50,7 +50,7 @@ Overall status: **PASS**
 
 | Field | Value |
 | --- | --- |
-| generated_at | 2026-08-06T02:40:56.948731+00:00 |
+| generated_at | 2026-08-06T02:58:48.459789+00:00 |
 | freshness_threshold_days | 180 |
 | latest_published | 2026-08-01 |
 | oldest_published | 2026-02-12 |

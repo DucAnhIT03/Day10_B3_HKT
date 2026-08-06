@@ -1,5 +1,6 @@
 solution/
 .env
+.streamlit/secrets.toml
 lab.txt
 .venv/
 src/*.egg-info/
