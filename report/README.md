@@ -1,18 +1,19 @@
 # Hướng dẫn làm bài và nộp báo cáo
 
-Thư mục `report/` cung cấp mẫu báo cáo cho **bài tập bắt buộc làm nhóm**. Mỗi nhóm có từ **3 đến 5 thành viên**, có phân công rõ ràng nhưng tất cả thành viên vẫn phải hiểu luồng end-to-end.
+Thư mục `report/` chứa báo cáo nộp chính thức của nhóm. Nhóm có 5 thành viên, phân công theo module và tất cả thành viên đều phải hiểu luồng end-to-end.
 
 ## 1. Quy định về báo cáo
 
-Mỗi nhóm nộp:
+Nhóm đã nộp:
 
 1. Một [`group_report.md`](group_report.md) đại diện cho kết quả chung của nhóm.
-2. Mỗi thành viên hoàn thành thêm một bản [`individual_report.md`](individual_report.md) để mô tả vai trò, phần việc, kết quả và mức hiểu của mình trong nhóm.
+2. Một [index báo cáo cá nhân](individual_report.md) và 5 báo cáo tách theo MSSV:
+   `individual_2A202601063.md`, `individual_2A202601227.md`, `individual_2A202601697.md`, `individual_2A202601197.md`, `individual_2A202601761.md`.
 
 Khi cần lưu nhiều báo cáo thành viên trong cùng repository, nhóm nên tạo bản sao theo quy ước:
 
 ```text
-<MSSV>_HoTen.md
+individual_<MSSV>.md
 ```
 
 ## 2. Kết quả chung cần đạt
@@ -207,13 +208,13 @@ Không đánh dấu hoàn thành nếu report mô tả kết quả không khớp
 
 ## 8. Definition of Done
 
-- [ ] Có danh sách thành viên, vai trò, phạm vi và output của từng người.
-- [ ] Mỗi deliverable có owner và output rõ ràng.
-- [ ] Một thành viên có thể chạy lại toàn bộ pipeline từ hướng dẫn chung.
-- [ ] `group_report.md` khớp với code, artifacts và metrics.
-- [ ] Mỗi thành viên có một `individual_report.md` riêng về vai trò và phần việc của mình.
-- [ ] Tất cả thành viên có thể giải thích luồng end-to-end và phần mình phụ trách.
-- [ ] Không có `.env`, API key hoặc secret trong repository, report hoặc log.
+- [x] Có danh sách thành viên, vai trò, phạm vi và output của từng người.
+- [x] Mỗi deliverable có owner và output rõ ràng.
+- [x] Một thành viên có thể chạy lại toàn bộ pipeline từ hướng dẫn chung.
+- [x] `group_report.md` khớp với code, artifacts và metrics.
+- [x] Mỗi thành viên có một file `individual_<MSSV>.md` riêng về vai trò và phần việc.
+- [x] Tất cả thành viên có thể giải thích luồng end-to-end và phần mình phụ trách.
+- [x] Không có `.env`, API key hoặc secret trong repository, report hoặc log.
 
 ## 9. Nguyên tắc báo cáo trung thực
 

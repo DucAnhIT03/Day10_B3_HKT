@@ -4,5 +4,7 @@ solution/
 lab.txt
 .venv/
 src/*.egg-info/
+data/chroma/*
+!data/chroma/.gitkeep
 lab/
 **/__pycache__/

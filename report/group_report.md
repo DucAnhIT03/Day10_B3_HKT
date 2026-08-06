@@ -73,7 +73,7 @@ uv sync
 uv run python script/run_phase1.py
 uv run python script/run_corruption_flow.py
 python -m pytest -q
-python -m ruff check src streamlit_app.py tests
+python -m ruff check streamlit_app.py src/core/config.py src/dashboard/data.py tests
 ```
 
 Dashboard kiểm tra artifact bằng:
@@ -84,8 +84,8 @@ python -m streamlit run streamlit_app.py --server.port 8501
 
 | Lệnh | Trạng thái | Thời điểm artifact | Bằng chứng |
 |---|---|---|---|
-| Baseline pipeline | Thành công | 2026-08-06 04:12:40 UTC | `data/results/baseline_metrics.json`, `data/quality/baseline_quality.json`, `data/reports/phase1_report.md` |
-| Corruption flow | Thành công | 2026-08-06 04:13:17–04:13:26 UTC | `data/results/corruption_log.json`, `data/results/corrupted_metrics.json`, `repaired_metrics.json`, `data/reports/corruption_report.md` |
+| Baseline pipeline | Thành công | 2026-08-06 04:54:44–04:54:52 UTC | `data/results/baseline_metrics.json`, `data/quality/baseline_quality.json`, `data/reports/phase1_report.md` |
+| Corruption flow | Thành công | 2026-08-06 04:55:08–04:55:17 UTC | `data/results/corruption_log.json`, `data/results/corrupted_metrics.json`, `repaired_metrics.json`, `data/reports/corruption_report.md` |
 | Kiểm thử | 6 passed | Sau lần kiểm tra cuối | `tests/` |
 
 ## 5. Ingestion, cleaning và data contract
