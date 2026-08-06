@@ -21,7 +21,7 @@
 
 ## 2. Tóm tắt kết quả
 
-Nhóm đã hoàn thành pipeline end-to-end từ Crossref đến đánh giá RAG, kiểm tra observability, gây lỗi có kiểm soát, repair từ raw snapshot và so sánh ba trạng thái. Baseline sử dụng 24 bản ghi sạch và một evaluation set đóng băng gồm 7 câu hỏi trên 3 tài liệu ground truth. Pipeline tạo đủ raw response/records, CSV/JSON sạch, ChromaDB và embedding manifest, metrics, answers, quality/freshness JSON và báo cáo Markdown. Ở baseline, `retrieval_hit_rate`, `mean_token_f1` và `judge_accuracy` đều đạt 1.0000; 9/9 quality checks PASS và không có bản ghi stale. Corruption tác động trực tiếp đến frozen ground-truth documents bằng cách xóa một tài liệu, xóa summary, đổi ngày về năm 2000, thêm noise và tạo duplicate. Trạng thái lỗi làm hit rate giảm còn 0.5714, F1 còn 0.3099, 4/9 quality checks FAIL và freshness FAIL. Repair chạy lại cleaning từ `data/raw/crossref_records.json`, không fetch API mới, đã phục hồi toàn bộ metrics và observability gates về mức baseline. Giới hạn chính là LLM judge không khả dụng trong lần tái hiện nên hệ thống dùng heuristic fallback; Ragas cũng chưa được bật. Việc tải MiniLM lần đầu phụ thuộc mạng/cache Hugging Face và cần chế độ offline sau khi model đã được cache.
+Nhóm đã hoàn thành pipeline end-to-end từ Crossref đến đánh giá RAG, kiểm tra observability, gây lỗi có kiểm soát, repair từ raw snapshot và so sánh ba trạng thái. Sau khi tích hợp nhánh Thành viên 1–2, C2 hiện dùng 24 bản ghi sạch và một evaluation set đóng băng gồm 10 câu hỏi trên 4 tài liệu ground truth. Pipeline đã có đủ raw response/records, CSV/JSON sạch và C2 evidence. Các metrics `1.0000 → 0.5714 → 1.0000` cùng quality `PASS → FAIL → PASS` bên dưới thuộc lần chạy trước trên test set 7 câu; nhóm phải chạy lại C3/C4 sau khi tích hợp observability và corruption cuối cùng trước khi coi các số liệu đó là kết quả nộp bài. Giới hạn hiện tại là code của Thành viên 3–4 chưa được tích hợp vào phiên bản cuối; LLM judge trước đó dùng heuristic fallback và Ragas chưa bật.
 
 ## 3. Kiến trúc và luồng dữ liệu
 
@@ -47,7 +47,7 @@ Crossref API
 | Ingestion | Crossref `/works` | Query/filter, retry/backoff, parse phẳng | `data/raw/crossref_response.json`, `crossref_records.json` | Nguyễn Đức Anh |
 | Cleaning | Raw `PaperRecord` | Bỏ record lỗi, strip markup, chuẩn hóa list/date, deduplicate | `data/clean/papers_clean.csv`, `.json` | Tạ Long Khánh |
 | Embedding/index | `text_for_embedding` | MiniLM 384 chiều, Chroma cosine | `data/embeddings/`, `data/chroma/` | Nguyễn Huy Tỏa (tích hợp) |
-| Evaluation | Clean data và frozen test | Tạo 7 câu factual; hit rate, token F1, judge | `data/eval/test_set.json`, `data/results/*metrics.json` | Tạ Long Khánh; Nguyễn Huy Tỏa tích hợp |
+| Evaluation | Clean data và frozen test | Tạo 10 câu summary/authors/date; hit rate, token F1, judge | `data/eval/test_set.json`, `data/results/*metrics.json` | Tạ Long Khánh; Nguyễn Huy Tỏa tích hợp |
 | Observability | DataFrame từng trạng thái | Completeness, uniqueness, validity, freshness | `data/quality/`, `data/reports/` | Phan Văn Hiếu |
 | Corruption/repair | Clean baseline, frozen IDs, raw snapshot | 5 corruption; repair bằng re-clean raw | `papers_corrupted.*`, `papers_repaired.*`, corruption log | Vũ Đăng Huy |
 | Orchestration | Tất cả module và contracts | Điều phối C3/C4, gate artifact, re-index, so sánh | `phase1_report.md`, `corruption_report.md` | Nguyễn Huy Tỏa |
@@ -135,14 +135,14 @@ $env:TRANSFORMERS_OFFLINE='1'
 
 | Thành phần | Cấu hình thực tế |
 | --- | --- |
-| Số câu hỏi | 7 |
-| `question_type` | `factual` |
-| Ground-truth document ID | `paper_id` của clean record; 3 ID duy nhất trong 7 câu |
+| Số câu hỏi | 10 |
+| `question_type` | `summary`, `authors`, `date` |
+| Ground-truth document ID | `paper_id` của clean record; 4 ID duy nhất trong 10 câu |
 | Embedding model | `sentence-transformers/all-MiniLM-L6-v2` |
 | Vector store/collection | Chroma cosine; `papers-baseline`, `papers-corrupted`, `papers-repaired` |
 | Retrieval `top_k` | 4 |
 | LLM provider/model | Gemini / `gemini-2.5-flash`; kết quả hiện tại dùng heuristic fallback judge |
-| Test set dùng chung | `data/eval/test_set.json`; SHA-256 `036377B42E442681192F0C6DAA4EC21CA6DA9419EF923116012F8060C3BBAA43` |
+| Test set dùng chung | `data/eval/test_set.json`; SHA-256 `3DA6E5856BF4B648107AD40075AEB540A0FF6124C365147450D4C21BFC3D09E5` |
 
 Test set được tạo trước corruption và chỉ được đọc lại ở cả ba lần đánh giá. Giữ nguyên câu hỏi, ground truth và document IDs giúp chênh lệch metrics phản ánh thay đổi corpus/index thay vì thay đổi độ khó. Nếu ground-truth ID thiếu ở baseline hoặc repaired corpus, pipeline dừng; khi corruption cố ý xóa ID, câu hỏi vẫn được giữ và retrieval hit của câu tương ứng trở thành false. Repair phải dựng lại ID đó từ raw snapshot, không được âm thầm xóa câu hỏi hay thay ID. Validator C2 tại `script/validate_checkpoint_c2.py` đã PASS; evidence nằm ở `data/results/checkpoint_c2_validation.json` và `data/reports/checkpoint_c2_report.md`.
 
@@ -155,12 +155,14 @@ Test set được tạo trước corruption và chỉ được đọc lại ở 
 | Raw response/records | `data/raw/` | Có | HTTP snapshot và 24 parsed records |
 | Cleaned dataset | `data/clean/papers_clean.csv`, `.json` | Có | 24 records |
 | Embedding manifest/index | `data/embeddings/papers_embeddings.json`, `data/chroma/` | Có | MiniLM + Chroma |
-| Evaluation set | `data/eval/test_set.json` | Có | 7 frozen questions; C2 validator PASS |
-| Baseline metrics/answers | `data/results/baseline_*.json` | Có | 7 samples |
+| Evaluation set | `data/eval/test_set.json` | Có | 10 frozen questions; C2 validator PASS |
+| Baseline metrics/answers | `data/results/baseline_*.json` | Có nhưng cần chạy lại | Hiện còn 7 samples từ test set cũ |
 | Quality/freshness | `data/quality/` | Có | 9/9 checks PASS, freshness PASS |
 | Baseline report | `data/reports/phase1_report.md` | Có | Sinh tự động |
 
 ### Baseline metrics
+
+Các giá trị dưới đây là bằng chứng của lần chạy trước khi merge test set 10 câu của Thành viên 2; chưa phải baseline cuối cùng.
 
 | Metric | Giá trị | Diễn giải |
 | --- | ---: | --- |
@@ -208,6 +210,8 @@ Repair không sửa trực tiếp file lỗi và không fetch API hiện tại. 
 
 ## 10. So sánh baseline, corrupted và repaired
 
+Bảng dưới đây thuộc lần chạy trước trên frozen test set 7 câu và phải được tái sinh sau khi hoàn tất tích hợp Thành viên 3–4.
+
 | Metric/signal | Baseline | Corrupted | Repaired | Thay đổi do corruption | Mức phục hồi | Nhận xét |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | `retrieval_hit_rate` | 1.0000 | 0.5714 | 1.0000 | -0.4286 | +0.4286 (100%) | Ground-truth bị xóa/noise làm retrieval miss |
@@ -232,16 +236,16 @@ Repair không sửa trực tiếp file lỗi và không fetch API hiện tại. 
 | Giới hạn hiện tại | Ảnh hưởng | Hướng cải thiện có thể kiểm chứng |
 | --- | --- | --- |
 | Judge dùng heuristic fallback, Ragas chưa chạy | Chưa có đánh giá ngữ nghĩa độc lập; baseline F1 1.0 có thể lạc quan | Cấu hình judge hợp lệ, bật `RUN_RAGAS=1`, so sánh thêm faithfulness/context recall |
-| Test set chỉ có 7 câu trên 3 tài liệu và dùng tiêu đề chính xác | Phạm vi đánh giá hẹp, exact lookup làm baseline dễ | Mở rộng frozen set lên 10 câu đa dạng/paraphrase, giữ nguyên IDs và đo lại ba trạng thái |
+| Test set có 10 câu trên 4 tài liệu và chứa DOI/tiêu đề chính xác | Phạm vi đánh giá vẫn hẹp, exact lookup có thể làm baseline dễ | Tạo phiên bản đánh giá mới có paraphrase sau khi hoàn tất thí nghiệm frozen hiện tại |
 | MiniLM cần tải/cache lần đầu | Tái hiện offline trên máy mới có thể thất bại | Tài liệu hóa bước pre-cache/model path và kiểm thử trên môi trường sạch |
 
 ## 13. Checklist trước khi nộp
 
 - [x] Thông tin nhóm và repository chính xác theo dữ liệu hiện có.
 - [x] Phân công khớp với module, artifact và kết quả thực tế.
-- [x] Lệnh baseline và corruption flow đã được chạy lại ngày 2026-08-06.
-- [x] Baseline, corrupted và repaired dùng cùng `data/eval/test_set.json`.
-- [x] Bảng metrics khớp với các file trong `data/results/`.
+- [ ] Chạy lại baseline và corruption flow sau khi tích hợp phiên bản cuối của Thành viên 3–4.
+- [ ] Baseline, corrupted và repaired được tái sinh trên test set 10 câu hiện tại.
+- [ ] Bảng metrics được cập nhật theo test set hiện tại.
 - [x] Quality/freshness conclusions khớp với `data/quality/`.
 - [x] Các đường dẫn báo cáo và artifact truy cập được.
 - [ ] Tất cả thành viên hoàn thành báo cáo vai trò riêng.

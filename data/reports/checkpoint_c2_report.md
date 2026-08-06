@@ -7,9 +7,9 @@ Status: **PASS**
 | Crossref API items | 24 |
 | Parsed raw records | 24 |
 | Clean records | 24 |
-| Frozen questions | 7 |
-| Unique ground-truth documents | 3 |
-| Test-set SHA-256 | `036377B42E442681192F0C6DAA4EC21CA6DA9419EF923116012F8060C3BBAA43` |
+| Frozen questions | 10 |
+| Unique ground-truth documents | 4 |
+| Test-set SHA-256 | `3DA6E5856BF4B648107AD40075AEB540A0FF6124C365147450D4C21BFC3D09E5` |
 
 ## Why the test set is frozen
 

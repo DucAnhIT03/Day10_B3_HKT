@@ -1,24 +1,23 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from datetime import date, datetime
-import html
 import json
-from pathlib import Path
 import re
 import time
+from dataclasses import asdict, dataclass
+from datetime import date
+from html import unescape
+from pathlib import Path
 from typing import Any
 
 import requests
 
 from core.config import Settings
-from core.utils import ensure_parent, normalize_whitespace, read_json, write_json
 
 
-CROSSREF_WORKS_URL = "https://api.crossref.org/works"
+CROSSREF_API_URL = "https://api.crossref.org/works"
 RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
-MAX_ATTEMPTS = 5
-REQUEST_TIMEOUT_SECONDS = 60
+MAX_RETRIES = 5
+REQUEST_TIMEOUT_SECONDS = 30
 
 
 @dataclass(frozen=True)
@@ -36,243 +35,447 @@ class PaperRecord:
     comment: str
 
 
-def _as_text(value: Any) -> str:
-    """Return Crossref scalar/list values as one normalized string."""
+def _clean_text(value: Any) -> str:
+    """Loại bỏ HTML/XML tags và chuẩn hóa khoảng trắng."""
     if value is None:
         return ""
-    if isinstance(value, str):
-        return normalize_whitespace(value)
-    if isinstance(value, (list, tuple)):
-        return normalize_whitespace(" ".join(_as_text(item) for item in value if item is not None))
-    return normalize_whitespace(str(value))
+
+    if isinstance(value, list):
+        value = " ".join(str(item) for item in value if item is not None)
+
+    text = unescape(str(value))
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = unescape(text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+
+    return text
 
 
-def _has_visible_text(value: str) -> bool:
-    without_markup = re.sub(r"<[^>]*>", " ", html.unescape(value))
-    return bool(normalize_whitespace(without_markup))
+def _first_title(item: dict[str, Any]) -> str:
+    raw_title = item.get("title")
+
+    if isinstance(raw_title, list):
+        raw_title = raw_title[0] if raw_title else ""
+
+    return _clean_text(raw_title)
 
 
-def _format_crossref_date(value: Any) -> str:
-    """Convert either Crossref date-parts or date-time to an ISO date."""
-    if not isinstance(value, dict):
-        return ""
-
-    date_parts = value.get("date-parts")
-    if isinstance(date_parts, list) and date_parts and isinstance(date_parts[0], list):
-        parts = date_parts[0]
-        try:
-            year = int(parts[0])
-            month = int(parts[1]) if len(parts) > 1 else 1
-            day = int(parts[2]) if len(parts) > 2 else 1
-            return date(year, month, day).isoformat()
-        except (IndexError, TypeError, ValueError):
-            return ""
-
-    date_time = _as_text(value.get("date-time"))
-    if not date_time:
-        return ""
-    try:
-        return datetime.fromisoformat(date_time.replace("Z", "+00:00")).date().isoformat()
-    except ValueError:
-        match = re.match(r"^(\d{4}-\d{2}-\d{2})", date_time)
-        return match.group(1) if match else ""
+def _extract_summary(item: dict[str, Any]) -> str:
+    return _clean_text(
+        item.get("abstract")
+        or item.get("description")
+        or ""
+    )
 
 
-def _first_date(item: dict[str, Any], keys: tuple[str, ...]) -> str:
-    for key in keys:
-        value = _format_crossref_date(item.get(key))
-        if value:
-            return value
-    return ""
-
-
-def _parse_authors(value: Any) -> list[str]:
-    if not isinstance(value, list):
-        return []
-
+def _extract_authors(item: dict[str, Any]) -> list[str]:
+    raw_authors = item.get("author") or []
     authors: list[str] = []
-    for author in value:
-        if isinstance(author, dict):
-            name = _as_text(author.get("name"))
-            if not name:
-                name = _as_text([author.get("given"), author.get("family")])
-        else:
-            name = _as_text(author)
-        if name and name.casefold() not in {existing.casefold() for existing in authors}:
-            authors.append(name)
+
+    if not isinstance(raw_authors, list):
+        return authors
+
+    for author in raw_authors:
+        if not isinstance(author, dict):
+            continue
+
+        given = _clean_text(author.get("given"))
+        family = _clean_text(author.get("family"))
+
+        full_name = " ".join(
+            part for part in [given, family] if part
+        ).strip()
+
+        if full_name and full_name not in authors:
+            authors.append(full_name)
+
     return authors
 
 
-def _find_pdf_url(item: dict[str, Any]) -> str:
-    links = item.get("link", [])
-    if not isinstance(links, list):
-        return ""
-    for link in links:
-        if not isinstance(link, dict):
+def _extract_categories(item: dict[str, Any]) -> list[str]:
+    raw_subjects = item.get("subject") or []
+
+    if isinstance(raw_subjects, str):
+        raw_subjects = [raw_subjects]
+
+    if not isinstance(raw_subjects, list):
+        return []
+
+    categories: list[str] = []
+
+    for subject in raw_subjects:
+        cleaned = _clean_text(subject)
+
+        if cleaned and cleaned not in categories:
+            categories.append(cleaned)
+
+    return categories
+
+
+def _extract_date(item: dict[str, Any], *field_names: str) -> str:
+    """
+    Đọc ngày Crossref dạng:
+    {"date-parts": [[2024, 8, 5]]}
+
+    Trả về định dạng YYYY-MM-DD.
+    """
+    for field_name in field_names:
+        raw_value = item.get(field_name)
+
+        if not isinstance(raw_value, dict):
             continue
-        url = _as_text(link.get("URL"))
-        content_type = _as_text(link.get("content-type")).lower()
-        if url and (content_type == "application/pdf" or url.lower().endswith(".pdf")):
-            return url
+
+        date_parts = (
+            raw_value.get("date-parts")
+            or raw_value.get("date_parts")
+        )
+
+        if not isinstance(date_parts, list) or not date_parts:
+            continue
+
+        first_part = date_parts[0]
+
+        if not isinstance(first_part, list) or not first_part:
+            continue
+
+        try:
+            year = int(first_part[0])
+            month = int(first_part[1]) if len(first_part) > 1 else 1
+            day = int(first_part[2]) if len(first_part) > 2 else 1
+
+            parsed_date = date(year, month, day)
+            return parsed_date.isoformat()
+        except (TypeError, ValueError, IndexError):
+            continue
+
     return ""
 
 
+def _extract_pdf_url(item: dict[str, Any]) -> str:
+    links = item.get("link") or []
+
+    if not isinstance(links, list):
+        return ""
+
+    for link in links:
+        if not isinstance(link, dict):
+            continue
+
+        url = _clean_text(link.get("URL") or link.get("url"))
+        content_type = _clean_text(
+            link.get("content-type")
+            or link.get("content_type")
+        ).lower()
+
+        if not url:
+            continue
+
+        if "pdf" in content_type or url.lower().endswith(".pdf"):
+            return url
+
+    return ""
+
+
+def _extract_comment(item: dict[str, Any]) -> str:
+    raw_comment = (
+        item.get("relation")
+        or item.get("assertion")
+        or item.get("subtitle")
+        or ""
+    )
+
+    if isinstance(raw_comment, dict):
+        return json.dumps(raw_comment, ensure_ascii=False)
+
+    if isinstance(raw_comment, list):
+        return _clean_text(
+            " ".join(str(value) for value in raw_comment)
+        )
+
+    return _clean_text(raw_comment)
+
+
 def parse_crossref_payload(payload: dict) -> list[PaperRecord]:
-    """Parse a Crossref API payload into flat, audit-friendly paper records."""
+    """Parse Crossref payload thành danh sách PaperRecord."""
     if not isinstance(payload, dict):
-        raise ValueError("Crossref payload must be a JSON object.")
-    message = payload.get("message", {})
-    items = message.get("items", []) if isinstance(message, dict) else []
+        raise ValueError("Crossref payload phải là một dictionary.")
+
+    message = payload.get("message")
+
+    if not isinstance(message, dict):
+        raise ValueError(
+            "Crossref payload không chứa object 'message'."
+        )
+
+    items = message.get("items")
+
     if not isinstance(items, list):
-        raise ValueError("Crossref payload message.items must be a list.")
+        raise ValueError(
+            "Crossref payload không chứa danh sách 'message.items'."
+        )
 
     records: list[PaperRecord] = []
-    seen_ids: set[str] = set()
+    seen_paper_ids: set[str] = set()
+
     for item in items:
         if not isinstance(item, dict):
             continue
 
-        title = _as_text(item.get("title"))
-        abstract = _as_text(item.get("abstract"))
-        description = _as_text(item.get("description"))
-        summary = abstract if _has_visible_text(abstract) else description
-        # Filtering happens before cleaning, but markup-only fields still count as empty.
-        if not _has_visible_text(title) or not _has_visible_text(summary):
+        paper_id = _clean_text(
+            item.get("DOI")
+            or item.get("doi")
+            or ""
+        ).lower()
+
+        title = _first_title(item)
+        summary = _extract_summary(item)
+
+        # Yêu cầu bắt buộc: phải có DOI, title và abstract/description.
+        if not paper_id or not title or not summary:
             continue
 
-        doi = _as_text(item.get("DOI")).lower()
-        abs_url = _as_text(item.get("URL"))
-        if not abs_url:
-            resource = item.get("resource")
-            if isinstance(resource, dict) and isinstance(resource.get("primary"), dict):
-                abs_url = _as_text(resource["primary"].get("URL"))
-        paper_id = doi or abs_url
-        if not paper_id or paper_id.casefold() in seen_ids:
+        # Tránh duplicate theo DOI.
+        if paper_id in seen_paper_ids:
             continue
-        seen_ids.add(paper_id.casefold())
 
-        categories_value = item.get("subject", [])
-        if isinstance(categories_value, str):
-            categories_value = [categories_value]
-        categories = []
-        if isinstance(categories_value, list):
-            for category in categories_value:
-                text = _as_text(category)
-                if text and text.casefold() not in {existing.casefold() for existing in categories}:
-                    categories.append(text)
+        authors = _extract_authors(item)
+        categories = _extract_categories(item)
 
-        records.append(
-            PaperRecord(
-                paper_id=paper_id,
-                title=title,
-                summary=summary,
-                authors=_parse_authors(item.get("author", [])),
-                categories=categories,
-                primary_category=categories[0] if categories else "",
-                published=_first_date(
-                    item,
-                    ("published-print", "published-online", "published", "issued", "created"),
-                ),
-                updated=_first_date(item, ("indexed", "deposited", "created")),
-                abs_url=abs_url,
-                pdf_url=_find_pdf_url(item),
-                comment=_as_text(item.get("publisher")),
-            )
+        published = _extract_date(
+            item,
+            "published",
+            "published-online",
+            "published-print",
+            "issued",
         )
+
+        updated = _extract_date(
+            item,
+            "updated",
+            "indexed",
+            "created",
+        )
+
+        abs_url = _clean_text(
+            item.get("URL")
+            or item.get("url")
+            or f"https://doi.org/{paper_id}"
+        )
+
+        pdf_url = _extract_pdf_url(item)
+        comment = _extract_comment(item)
+
+        record = PaperRecord(
+            paper_id=paper_id,
+            title=title,
+            summary=summary,
+            authors=authors,
+            categories=categories,
+            primary_category=categories[0] if categories else "",
+            published=published,
+            updated=updated,
+            abs_url=abs_url,
+            pdf_url=pdf_url,
+            comment=comment,
+        )
+
+        records.append(record)
+        seen_paper_ids.add(paper_id)
+
     return records
 
+def _save_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
 
-def _retry_delay_seconds(response: requests.Response, attempt: int) -> float:
-    retry_after = response.headers.get("Retry-After", "").strip()
-    try:
-        return min(60.0, max(0.0, float(retry_after)))
-    except ValueError:
-        return min(30.0, float(2 ** (attempt - 1)))
+    with path.open("w", encoding="utf-8") as file:
+        json.dump(
+            data,
+            file,
+            ensure_ascii=False,
+            indent=2,
+        )
 
 
-def fetch_source_records(settings: Settings) -> list[PaperRecord]:
-    """Fetch Crossref works, preserving both the original body and parsed records."""
-    if settings.max_results < 1:
-        raise ValueError("settings.max_results must be at least 1.")
-
+def _build_request_params(settings: Settings) -> dict[str, Any]:
     params: dict[str, Any] = {
         "query": settings.source_query,
         "rows": settings.max_results,
     }
-    if settings.source_filter.strip():
-        params["filter"] = settings.source_filter
+
+    source_filter = getattr(settings, "source_filter", "")
+
+    if source_filter:
+        params["filter"] = source_filter
+
+    return params
+
+
+def fetch_source_records(settings: Settings) -> list[PaperRecord]:
+    """Gọi Crossref API, lưu raw response và parsed records."""
+    params = _build_request_params(settings)
+
     headers = {
         "Accept": "application/json",
-        "User-Agent": "day10-data-observability-lab/0.1 (Crossref educational client)",
+        "User-Agent": (
+            "Day10-Data-Pipeline-Lab/1.0 "
+            "(mailto:student@example.com)"
+        ),
     }
 
-    response: requests.Response | None = None
-    for attempt in range(1, MAX_ATTEMPTS + 1):
+    payload: dict[str, Any] | None = None
+    last_error: Exception | None = None
+
+    for attempt in range(MAX_RETRIES):
         try:
             response = requests.get(
-                CROSSREF_WORKS_URL,
+                CROSSREF_API_URL,
                 params=params,
                 headers=headers,
                 timeout=REQUEST_TIMEOUT_SECONDS,
             )
-        except requests.RequestException:
-            if attempt == MAX_ATTEMPTS:
-                raise
-            time.sleep(min(30.0, float(2 ** (attempt - 1))))
-            continue
 
-        if response.status_code not in RETRYABLE_STATUS_CODES:
-            break
-        if attempt == MAX_ATTEMPTS:
+            if response.status_code in RETRYABLE_STATUS_CODES:
+                retry_after = response.headers.get("Retry-After")
+
+                if retry_after and retry_after.isdigit():
+                    delay = int(retry_after)
+                else:
+                    delay = 2 ** attempt
+
+                print(
+                    f"Crossref trả về HTTP {response.status_code}. "
+                    f"Thử lại sau {delay} giây "
+                    f"({attempt + 1}/{MAX_RETRIES})."
+                )
+
+                time.sleep(delay)
+                continue
+
             response.raise_for_status()
-        time.sleep(_retry_delay_seconds(response, attempt))
 
-    if response is None:
-        raise RuntimeError("Crossref request did not produce a response.")
-    response.raise_for_status()
+            payload = response.json()
+            break
 
-    # Write the decoded HTTP entity body byte-for-byte before parsing it.
-    ensure_parent(settings.paths.raw_api_response)
-    settings.paths.raw_api_response.write_bytes(response.content)
-    try:
-        payload = response.json()
-    except (requests.JSONDecodeError, json.JSONDecodeError, ValueError) as exc:
-        raise ValueError("Crossref returned a non-JSON response.") from exc
+        except requests.HTTPError as exc:
+            last_error = exc
+            break
+        except (requests.Timeout, requests.ConnectionError, ValueError) as exc:
+            last_error = exc
+
+            if attempt == MAX_RETRIES - 1:
+                break
+
+            delay = 2 ** attempt
+
+            print(
+                f"Lỗi khi gọi Crossref: {exc}. "
+                f"Thử lại sau {delay} giây "
+                f"({attempt + 1}/{MAX_RETRIES})."
+            )
+
+            time.sleep(delay)
+
+    if payload is None:
+        raise RuntimeError(
+            "Không thể lấy dữ liệu từ Crossref sau "
+            f"{MAX_RETRIES} lần thử."
+        ) from last_error
+
+    raw_response_path = settings.paths.raw_api_response
+    raw_records_path = settings.paths.raw_records_json
+
+    _save_json(raw_response_path, payload)
 
     records = parse_crossref_payload(payload)
-    write_json(settings.paths.raw_records_json, [asdict(record) for record in records])
+
+    if not records:
+        raise ValueError(
+            "Crossref API trả về dữ liệu nhưng không có record nào "
+            "đủ DOI, title và abstract/description."
+        )
+
+    records_as_dicts = [asdict(record) for record in records]
+    _save_json(raw_records_path, records_as_dicts)
+
+    print("Crossref ingestion completed")
+    print(f"Query: {settings.source_query}")
+    print(f"Parsed records: {len(records)}")
+    print(f"Raw response: {raw_response_path}")
+    print(f"Raw records: {raw_records_path}")
+
     return records
 
 
 def load_raw_records(path: Path) -> list[PaperRecord]:
-    """Load a parsed-record snapshot and map each item back to ``PaperRecord``."""
-    payload = read_json(path)
+    """Đọc JSON snapshot và map thành PaperRecord."""
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Không tìm thấy raw records file: {path}"
+        )
+
+    with path.open("r", encoding="utf-8") as file:
+        payload = json.load(file)
+
     if isinstance(payload, dict):
-        payload = payload.get("records")
+        if isinstance(payload.get("records"), list):
+            payload = payload["records"]
+        elif isinstance(payload.get("items"), list):
+            payload = payload["items"]
+
     if not isinstance(payload, list):
-        raise ValueError(f"Raw records file must contain a JSON list: {path}")
+        raise ValueError(
+            "Raw records JSON phải chứa một danh sách records."
+        )
 
     records: list[PaperRecord] = []
+    seen_paper_ids: set[str] = set()
+
+    def load_string_list(value: Any, field_name: str, index: int) -> list[str]:
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise ValueError(
+                f"Trường {field_name!r} tại record {index} phải là một list."
+            )
+        return [cleaned for item in value if (cleaned := _clean_text(item))]
+
     for index, item in enumerate(payload):
         if not isinstance(item, dict):
-            raise ValueError(f"Raw record at index {index} is not a JSON object.")
-        authors = item.get("authors")
-        categories = item.get("categories")
-        authors = authors if isinstance(authors, list) else []
-        categories = categories if isinstance(categories, list) else []
-        records.append(
-            PaperRecord(
-                paper_id=_as_text(item.get("paper_id")),
-                title=_as_text(item.get("title")),
-                summary=_as_text(item.get("summary")),
-                authors=[_as_text(value) for value in authors if _as_text(value)],
-                categories=[_as_text(value) for value in categories if _as_text(value)],
-                primary_category=_as_text(item.get("primary_category")),
-                published=_as_text(item.get("published")),
-                updated=_as_text(item.get("updated")),
-                abs_url=_as_text(item.get("abs_url")),
-                pdf_url=_as_text(item.get("pdf_url")),
-                comment=_as_text(item.get("comment")),
+            raise ValueError(
+                f"Record tại vị trí {index} không phải object."
             )
-        )
+
+        try:
+            record = PaperRecord(
+                paper_id=_clean_text(item.get("paper_id", "")).lower(),
+                title=_clean_text(item.get("title", "")),
+                summary=_clean_text(item.get("summary", "")),
+                authors=load_string_list(item.get("authors"), "authors", index),
+                categories=load_string_list(item.get("categories"), "categories", index),
+                primary_category=_clean_text(
+                    item.get("primary_category", "")
+                ),
+                published=_clean_text(item.get("published", "")),
+                updated=_clean_text(item.get("updated", "")),
+                abs_url=_clean_text(item.get("abs_url", "")),
+                pdf_url=_clean_text(item.get("pdf_url", "")),
+                comment=_clean_text(item.get("comment", "")),
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Không thể parse raw record tại vị trí {index}."
+            ) from exc
+
+        if not record.paper_id:
+            raise ValueError(
+                f"Raw record tại vị trí {index} thiếu paper_id."
+            )
+
+        if record.paper_id in seen_paper_ids:
+            continue
+
+        records.append(record)
+        seen_paper_ids.add(record.paper_id)
+
     return records

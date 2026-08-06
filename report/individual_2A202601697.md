@@ -34,8 +34,8 @@
 
 | Nhiệm vụ đã thực hiện | File/hàm/artifact liên quan | Kết quả bàn giao | Cách xác minh |
 | --- | --- | --- | --- |
-| Điều phối baseline từ raw đến report | `src/pipelines/phase1.py` | 24 papers, 7 frozen questions; hit rate/F1 1.0000; quality/freshness PASS | Chạy `script/run_phase1.py`; đọc `phase1_report.md` |
-| Bảo đảm frozen test set hợp lệ | `load_frozen_test_set` | Schema 5 trường, 5–10 samples, ground-truth IDs có trong baseline corpus | 7 samples, 3 doc IDs; SHA-256 `036377B42E442681192F0C6DAA4EC21CA6DA9419EF923116012F8060C3BBAA43` |
+| Điều phối baseline từ raw đến report | `src/pipelines/phase1.py` | Lần chạy trước PASS trên 7 câu; cần chạy lại với test set 10 câu sau merge | Chạy `script/run_phase1.py`; đọc `phase1_report.md` |
+| Bảo đảm frozen test set hợp lệ | `load_frozen_test_set` | Schema 5 trường, 5–10 samples, ground-truth IDs có trong baseline corpus | 10 samples, 4 doc IDs; SHA-256 `3DA6E5856BF4B648107AD40075AEB540A0FF6124C365147450D4C21BFC3D09E5` |
 | Xác minh Checkpoint C2 độc lập | `script/validate_checkpoint_c2.py` | Kiểm tra đủ file, raw/clean/eval contracts và quan hệ ground-truth IDs | `checkpoint_c2_validation.json`, `checkpoint_c2_report.md`: PASS |
 | Điều phối corruption và đánh giá lại | `src/pipelines/corruption_flow.py` | Corrupted hit rate 0.5714, F1 0.3099; quality/freshness FAIL | `corrupted_metrics.json`, `corrupted_quality.json` |
 | Repair có provenance | `load_raw_records` → `build_clean_dataframe` | Repaired metrics trở lại 1.0000; gates trở lại PASS | `repaired_metrics.json`, `repaired_quality.json` |
@@ -47,8 +47,8 @@ Output quan trọng nhất của phần tích hợp là `data/reports/corruption
 
 1. **Giữ bằng chứng nguồn:** `crossref_response.json` lưu response HTTP gốc để audit; `crossref_records.json` lưu 24 `PaperRecord` đã parse theo schema ổn định.
 2. **Làm sạch và kiểm tra contract:** `build_clean_dataframe` strip HTML/XML, loại title rỗng/summary dưới 100 ký tự, chuẩn hóa authors/categories/ngày, tính `age_days`, tạo `text_for_embedding` và deduplicate `paper_id`. Snapshot hiện tại có 24/24 records hợp lệ ở cả CSV và JSON.
-3. **Tạo bộ test xác định:** `build_test_set` sắp xếp clean records theo `paper_id`, chọn dữ liệu có câu trả lời trực tiếp rồi tạo 7 câu `factual`. Mỗi sample có đủ `id`, `question_type`, `question`, `ground_truth`, `ground_truth_doc_ids`.
-4. **Đóng băng:** Sau khi tạo, pipeline không sinh lại test set trừ khi người chạy chủ động bật `REFRESH_TEST_SET`. File hiện tại có SHA-256 `036377B42E442681192F0C6DAA4EC21CA6DA9419EF923116012F8060C3BBAA43`.
+3. **Tạo bộ test xác định:** `build_test_set` sắp xếp clean records theo ngày và `paper_id`, chọn dữ liệu có câu trả lời trực tiếp rồi tạo tối đa 10 câu thuộc các loại `summary`, `authors`, `date`. Mỗi sample có đủ `id`, `question_type`, `question`, `ground_truth`, `ground_truth_doc_ids`.
+4. **Đóng băng:** Sau khi tạo, pipeline không sinh lại test set trừ khi người chạy chủ động bật `REFRESH_TEST_SET`. File hiện tại có SHA-256 `3DA6E5856BF4B648107AD40075AEB540A0FF6124C365147450D4C21BFC3D09E5`.
 5. **Validation tự động:** `validate_checkpoint_c2.py` kiểm tra năm artifact bắt buộc, schema, non-null/unique IDs, summary tối thiểu, ngày/age hợp lệ, template embedding text, tính nhất quán CSV–JSON và sự tồn tại của mọi ground-truth document.
 
 Lệnh xác minh riêng cho checkpoint:
@@ -57,7 +57,7 @@ Lệnh xác minh riêng cho checkpoint:
 .\.venv\Scripts\python.exe .\script\validate_checkpoint_c2.py
 ```
 
-Kết quả: `Checkpoint C2 PASS: 24 raw records, 24 clean records, 7 frozen questions`. Evidence được lưu tại `data/results/checkpoint_c2_validation.json` và `data/reports/checkpoint_c2_report.md`.
+Kết quả: `Checkpoint C2 PASS: 24 raw records, 24 clean records, 10 frozen questions`. Evidence được lưu tại `data/results/checkpoint_c2_validation.json` và `data/reports/checkpoint_c2_report.md`.
 
 ## 4. Giải thích phần kỹ thuật đã thực hiện
 
@@ -92,7 +92,7 @@ $env:TRANSFORMERS_OFFLINE='1'
 ```
 
 - **Kết quả mong đợi:** Baseline PASS; corrupted FAIL và metrics giảm; repaired PASS và metrics phục hồi.
-- **Kết quả thực tế:** 24 clean papers, 7 questions; hit rate `1.0000 → 0.5714 → 1.0000`; F1 `1.0000 → 0.3099 → 1.0000`; quality/freshness `PASS → FAIL → PASS`.
+- **Kết quả thực tế:** C2 hiện PASS với 24 clean papers và 10 questions. Các metrics `1.0000 → 0.5714 → 1.0000` là kết quả trước merge trên 7 câu và phải chạy lại sau khi tích hợp Thành viên 3–4.
 - **Artifact/log:** `data/results/*.json`, `data/quality/*.json`, `data/reports/phase1_report.md`, `data/reports/corruption_report.md`.
 
 ## 5. Một quyết định kỹ thuật quan trọng

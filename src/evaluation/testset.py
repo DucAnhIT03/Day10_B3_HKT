@@ -8,6 +8,16 @@ import pandas as pd
 from core.utils import first_sentence, read_json, write_json
 
 
+REQUIRED_COLUMNS = {
+    "paper_id",
+    "title",
+    "summary",
+    "authors_joined",
+    "categories_joined",
+    "published",
+}
+MAX_SELECTED_DOCUMENTS = 6
+MAX_TEST_SAMPLES = 10
 FROZEN_TEST_FIELDS = {
     "id",
     "question_type",
@@ -15,12 +25,6 @@ FROZEN_TEST_FIELDS = {
     "ground_truth",
     "ground_truth_doc_ids",
 }
-
-
-def _cell_text(value: Any) -> str:
-    if value is None or (not isinstance(value, (list, dict)) and pd.isna(value)):
-        return ""
-    return str(value).strip()
 
 
 def load_frozen_test_set(
@@ -31,13 +35,15 @@ def load_frozen_test_set(
 ) -> list[dict[str, Any]]:
     """Load and validate the immutable evaluation contract.
 
-    When ``corpus_doc_ids`` is supplied, every ground-truth document must be
-    present. Controlled corruption deliberately skips that presence check so a
-    removed document remains in the frozen evaluation set and scores as a miss.
+    Baseline and repaired corpora must contain every ground-truth document.
+    Controlled corruption omits ``corpus_doc_ids`` so a deliberately removed
+    document remains in the frozen test set and is scored as a retrieval miss.
     """
     test_set = read_json(Path(path))
-    if not isinstance(test_set, list) or not 5 <= len(test_set) <= 10:
-        raise ValueError("Frozen test set must contain between 5 and 10 samples.")
+    if not isinstance(test_set, list) or not 5 <= len(test_set) <= MAX_TEST_SAMPLES:
+        raise ValueError(
+            f"Frozen test set must contain between 5 and {MAX_TEST_SAMPLES} samples."
+        )
 
     sample_ids: set[str] = set()
     expected_doc_ids: set[str] = set()
@@ -80,101 +86,82 @@ def load_frozen_test_set(
     return test_set
 
 
+def _question_specs(row: pd.Series) -> list[tuple[str, str, str]]:
+    paper_id = str(row["paper_id"])
+    title = str(row["title"])
+    reference = f"the paper with DOI '{paper_id}' titled {title}"
+    specs = [
+        (
+            "summary",
+            f"What is the summary of {reference}?",
+            first_sentence(str(row["summary"])),
+        ),
+        (
+            "authors",
+            f"Who authored {reference}?",
+            str(row["authors_joined"]),
+        ),
+        (
+            "date",
+            f"When was {reference} published?",
+            str(row["published"]),
+        ),
+        (
+            "categories",
+            f"What categories are associated with {reference}?",
+            str(row["categories_joined"]),
+        ),
+    ]
+    return [spec for spec in specs if spec[2].strip()]
+
+
 def build_test_set(df: pd.DataFrame, output_path) -> list[dict[str, Any]]:
-    """Build a deterministic 5-10 question evaluation set from clean data."""
-    required_columns = {
-        "paper_id",
-        "title",
-        "summary",
-        "authors_joined",
-        "categories_joined",
-        "published",
-    }
-    missing_columns = sorted(required_columns.difference(df.columns))
-    if missing_columns:
-        raise ValueError(f"Clean dataframe is missing columns: {', '.join(missing_columns)}")
+    """Tạo evaluation set deterministic từ cleaned dataframe và ghi JSON."""
+    missing = REQUIRED_COLUMNS.difference(df.columns)
+    if missing:
+        raise ValueError(f"Cleaned dataframe thiếu các cột bắt buộc: {sorted(missing)}")
 
-    usable = df.copy()
-    usable = usable[
-        usable["paper_id"].map(bool)
-        & usable["title"].map(bool)
-        & usable["summary"].map(bool)
+    candidates = df.copy()
+    for column in REQUIRED_COLUMNS:
+        candidates[column] = candidates[column].fillna("")
+
+    candidates = candidates[
+        candidates["paper_id"].astype(str).str.strip().ne("")
+        & candidates["title"].astype(str).str.strip().ne("")
+        & candidates["summary"].astype(str).str.strip().ne("")
+        & candidates["published"].astype(str).str.strip().ne("")
     ]
-    usable = usable.sort_values(by=["paper_id"], kind="stable").reset_index(drop=True)
-    if len(usable) < 3:
-        raise ValueError("At least 3 clean papers are required to build a useful frozen test set.")
+    candidates = (
+        candidates.drop_duplicates(subset=["paper_id"], keep="first")
+        .sort_values(["published", "paper_id"], ascending=[False, True], kind="stable")
+    )
 
-    # Use a bounded, deterministic subset so rebuilding from the same clean snapshot is stable.
-    selected = usable.head(5).to_dict(orient="records")
-    candidates: list[tuple[str, str, str]] = []
+    if len(candidates) < 2:
+        raise ValueError("Cần ít nhất hai document hợp lệ để tạo evaluation set.")
 
-    for row in selected[:3]:
-        title = _cell_text(row["title"])
-        candidates.append(
-            (
-                f"What is the main focus of '{title}'?",
-                first_sentence(_cell_text(row["summary"])),
-                _cell_text(row["paper_id"]),
+    selected = candidates.head(MAX_SELECTED_DOCUMENTS)
+    test_set: list[dict[str, Any]] = []
+    counters: dict[str, int] = {}
+
+    for _, row in selected.iterrows():
+        for question_type, question, ground_truth in _question_specs(row):
+            counters[question_type] = counters.get(question_type, 0) + 1
+            test_set.append(
+                {
+                    "id": f"{question_type}-{counters[question_type]:03d}",
+                    "question_type": question_type,
+                    "question": question,
+                    "ground_truth": ground_truth,
+                    "ground_truth_doc_ids": [str(row["paper_id"])],
+                }
             )
-        )
-
-    for row in selected:
-        authors = _cell_text(row["authors_joined"])
-        if authors:
-            title = _cell_text(row["title"])
-            candidates.append((f"Who authored '{title}'?", authors, _cell_text(row["paper_id"])))
-        if len(candidates) >= 5:
-            break
-
-    for row in selected:
-        published = _cell_text(row["published"])
-        if published:
-            title = _cell_text(row["title"])
-            candidates.append(
-                (f"When was '{title}' published?", published, _cell_text(row["paper_id"]))
-            )
-        if len(candidates) >= 7:
-            break
-
-    for row in selected:
-        categories = _cell_text(row["categories_joined"])
-        if categories:
-            title = _cell_text(row["title"])
-            candidates.append(
-                (
-                    f"What categories describe '{title}'?",
-                    categories,
-                    _cell_text(row["paper_id"]),
-                )
-            )
-        if len(candidates) >= 8:
-            break
-
-    # Some Crossref records omit authors/categories. Fill any gap with direct summary questions.
-    if len(candidates) < 5:
-        for row in selected[3:]:
-            title = _cell_text(row["title"])
-            candidates.append(
-                (
-                    f"What is the main focus of '{title}'?",
-                    first_sentence(_cell_text(row["summary"])),
-                    _cell_text(row["paper_id"]),
-                )
-            )
-            if len(candidates) >= 5:
+            if len(test_set) >= MAX_TEST_SAMPLES:
                 break
-    if len(candidates) < 5:
-        raise ValueError("Could not create at least 5 answerable questions from the clean data.")
+        if len(test_set) >= MAX_TEST_SAMPLES:
+            break
 
-    test_set = [
-        {
-            "id": f"q{index}",
-            "question_type": "factual",
-            "question": question,
-            "ground_truth": ground_truth,
-            "ground_truth_doc_ids": [paper_id],
-        }
-        for index, (question, ground_truth, paper_id) in enumerate(candidates[:10], start=1)
-    ]
+    if not test_set:
+        raise ValueError("Không tạo được câu hỏi hợp lệ từ cleaned dataframe.")
+
     write_json(Path(output_path), test_set)
     return test_set
