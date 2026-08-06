@@ -1,7 +1,7 @@
 {
   "backend": "chroma",
   "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
-  "persist_path": "D:\\code\\AITHUCCHIEN\\LABS\\Day10_2A202601063_NguyenDucAnh\\data\\chroma",
+  "persist_path": "C:\\AITHUCCHIEN\\LABS\\LAB10\\Day10_B3_HKT\\data\\chroma",
   "collection_name": "papers-baseline",
   "documents": [
     {
