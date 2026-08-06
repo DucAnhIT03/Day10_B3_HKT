@@ -5,13 +5,79 @@ from typing import Any
 
 import pandas as pd
 
-from core.utils import first_sentence, write_json
+from core.utils import first_sentence, read_json, write_json
+
+
+FROZEN_TEST_FIELDS = {
+    "id",
+    "question_type",
+    "question",
+    "ground_truth",
+    "ground_truth_doc_ids",
+}
 
 
 def _cell_text(value: Any) -> str:
     if value is None or (not isinstance(value, (list, dict)) and pd.isna(value)):
         return ""
     return str(value).strip()
+
+
+def load_frozen_test_set(
+    path: Path,
+    corpus_doc_ids: set[str] | None = None,
+    *,
+    corpus_name: str = "corpus",
+) -> list[dict[str, Any]]:
+    """Load and validate the immutable evaluation contract.
+
+    When ``corpus_doc_ids`` is supplied, every ground-truth document must be
+    present. Controlled corruption deliberately skips that presence check so a
+    removed document remains in the frozen evaluation set and scores as a miss.
+    """
+    test_set = read_json(Path(path))
+    if not isinstance(test_set, list) or not 5 <= len(test_set) <= 10:
+        raise ValueError("Frozen test set must contain between 5 and 10 samples.")
+
+    sample_ids: set[str] = set()
+    expected_doc_ids: set[str] = set()
+    for index, item in enumerate(test_set):
+        if not isinstance(item, dict) or not FROZEN_TEST_FIELDS.issubset(item):
+            raise ValueError(
+                f"Frozen test sample at index {index} does not match the required schema."
+            )
+        for field in ("id", "question_type", "question", "ground_truth"):
+            if not isinstance(item[field], str) or not item[field].strip():
+                raise ValueError(
+                    f"Frozen test sample at index {index} has an empty or invalid {field}."
+                )
+        sample_id = item["id"].strip().casefold()
+        if sample_id in sample_ids:
+            raise ValueError(f"Frozen test set contains duplicate sample id: {item['id']}")
+        sample_ids.add(sample_id)
+
+        doc_ids = item["ground_truth_doc_ids"]
+        if not isinstance(doc_ids, list) or not doc_ids:
+            raise ValueError(
+                f"Frozen test sample at index {index} must contain ground_truth_doc_ids."
+            )
+        for doc_id in doc_ids:
+            normalized_id = str(doc_id).strip().casefold()
+            if not normalized_id:
+                raise ValueError(
+                    f"Frozen test sample at index {index} contains an empty ground-truth ID."
+                )
+            expected_doc_ids.add(normalized_id)
+
+    if corpus_doc_ids is not None:
+        available_ids = {str(doc_id).strip().casefold() for doc_id in corpus_doc_ids}
+        missing_ids = sorted(expected_doc_ids.difference(available_ids))
+        if missing_ids:
+            raise RuntimeError(
+                f"{corpus_name} is missing frozen ground-truth documents: "
+                + ", ".join(missing_ids)
+            )
+    return test_set
 
 
 def build_test_set(df: pd.DataFrame, output_path) -> list[dict[str, Any]]:

@@ -9,6 +9,7 @@ import pandas as pd
 from core.config import load_settings
 from core.utils import read_json, write_csv, write_json
 from evaluation.metrics import evaluate_pipeline
+from evaluation.testset import load_frozen_test_set
 from ingestion.cleaning import build_clean_dataframe
 from ingestion.corruption import corrupt_clean_dataframe
 from ingestion.crossref import load_raw_records
@@ -60,7 +61,12 @@ def main() -> None:
     baseline_metrics = read_json(settings.paths.baseline_metrics)
     baseline_quality = read_json(baseline_quality_path)
     baseline_freshness = read_json(settings.paths.freshness_report)
-    test_set = read_json(settings.paths.eval_testset)
+    baseline_doc_ids = set(baseline_df["paper_id"].astype(str))
+    test_set = load_frozen_test_set(
+        settings.paths.eval_testset,
+        baseline_doc_ids,
+        corpus_name="Baseline corpus",
+    )
     target_doc_ids = _frozen_ground_truth_ids(test_set)
 
     corrupted_df = corrupt_clean_dataframe(
@@ -100,6 +106,11 @@ def main() -> None:
     # Repair is intentionally based on the immutable C2 snapshot, never the current API state.
     raw_records = load_raw_records(settings.paths.raw_records_json)
     repaired_df = build_clean_dataframe(raw_records, run_date=datetime.now(UTC))
+    load_frozen_test_set(
+        settings.paths.eval_testset,
+        set(repaired_df["paper_id"].astype(str)),
+        corpus_name="Repaired corpus",
+    )
     write_csv(repaired_df, settings.paths.repaired_clean_csv)
     write_json(settings.paths.repaired_clean_json, _json_records(repaired_df))
     repaired_index = LocalEmbeddingIndex.build(

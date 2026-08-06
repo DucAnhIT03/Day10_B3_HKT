@@ -1,15 +1,13 @@
 # Group Report — Day 10: Data Pipeline & Data Observability
 
-> Dùng mẫu này cho báo cáo chung của nhóm 3–5 thành viên. Thay toàn bộ nội dung trong dấu `[ ]` bằng thông tin và kết quả thực tế. Xóa các dòng hướng dẫn không còn cần thiết trước khi nộp.
-
 ## 1. Thông tin bài nộp
 
-| Thông tin         | Nội dung                  |
-| ------------------ | -------------------------- |
-| Khóa/Lớp         | [K3 hoặc K4]              |
-| Tên nhóm         | [Tên hoặc mã nhóm]     |
-| Repository         | [Đường dẫn repository] |
-| Ngày hoàn thành | [YYYY-MM-DD]               |
+| Thông tin | Nội dung |
+| --- | --- |
+| Khóa/Lớp | K3 |
+| Tên nhóm | B3_HKT |
+| Repository | https://github.com/DucAnhIT03/Day10_B3_HKT |
+| Ngày hoàn thành | 2026-08-06 |
 
 ### Thành viên và phân công
 
@@ -23,261 +21,228 @@
 
 ## 2. Tóm tắt kết quả
 
-Viết từ 150–250 từ, trả lời ngắn gọn:
-
-- Nhóm đã hoàn thành những phần nào?
-- Baseline pipeline đã tạo ra các artifact nào?
-- Corruption nào ảnh hưởng rõ nhất đến data quality hoặc agent?
-- Repair đã phục hồi được chỉ số nào?
-- Blocker hoặc giới hạn quan trọng nhất còn lại là gì?
-
-**Tóm tắt của nhóm:**
-
-[Viết phần tóm tắt tại đây.]
+Nhóm đã hoàn thành pipeline end-to-end từ Crossref đến đánh giá RAG, kiểm tra observability, gây lỗi có kiểm soát, repair từ raw snapshot và so sánh ba trạng thái. Baseline sử dụng 24 bản ghi sạch và một evaluation set đóng băng gồm 7 câu hỏi trên 3 tài liệu ground truth. Pipeline tạo đủ raw response/records, CSV/JSON sạch, ChromaDB và embedding manifest, metrics, answers, quality/freshness JSON và báo cáo Markdown. Ở baseline, `retrieval_hit_rate`, `mean_token_f1` và `judge_accuracy` đều đạt 1.0000; 9/9 quality checks PASS và không có bản ghi stale. Corruption tác động trực tiếp đến frozen ground-truth documents bằng cách xóa một tài liệu, xóa summary, đổi ngày về năm 2000, thêm noise và tạo duplicate. Trạng thái lỗi làm hit rate giảm còn 0.5714, F1 còn 0.3099, 4/9 quality checks FAIL và freshness FAIL. Repair chạy lại cleaning từ `data/raw/crossref_records.json`, không fetch API mới, đã phục hồi toàn bộ metrics và observability gates về mức baseline. Giới hạn chính là LLM judge không khả dụng trong lần tái hiện nên hệ thống dùng heuristic fallback; Ragas cũng chưa được bật. Việc tải MiniLM lần đầu phụ thuộc mạng/cache Hugging Face và cần chế độ offline sau khi model đã được cache.
 
 ## 3. Kiến trúc và luồng dữ liệu
 
-### Luồng end-to-end
-
-Điều chỉnh sơ đồ dưới đây nếu cách triển khai thực tế của nhóm khác starter:
-
 ```text
 Crossref API
-    -> raw response/raw records
-    -> cleaning và data modeling
-    -> embedding + ChromaDB index
-    -> evaluation baseline
-    -> quality/freshness reports
-    -> corruption
-    -> re-index và re-evaluate
-    -> repair từ dữ liệu nguồn
-    -> comparison report
+    -> data/raw/crossref_response.json + crossref_records.json
+    -> cleaning + stable paper_id
+    -> papers_clean.csv/json
+    -> MiniLM embeddings + ChromaDB index
+    -> frozen test_set.json
+    -> baseline evaluation + quality/freshness
+    -> controlled corruption overlapping ground-truth documents
+    -> corrupted index + evaluation + observability
+    -> re-clean immutable raw snapshot
+    -> repaired index + evaluation + observability
+    -> corruption_report.md
 ```
 
 ### Trách nhiệm của từng khối
 
-| Khối             | Input          | Xử lý chính             | Output/artifact          | Owner          |
-| ----------------- | -------------- | -------------------------- | ------------------------ | -------------- |
-| Ingestion         | [Nguồn/input] | [Fetch, retry, parse...]   | [Đường dẫn artifact] | [Thành viên] |
-| Cleaning          | [Input]        | [Các quy tắc chính]     | [Đường dẫn artifact] | [Thành viên] |
-| Embedding/index   | [Input]        | [Model/index config]       | [Đường dẫn artifact] | [Thành viên] |
-| Evaluation        | [Input]        | [Test set và metrics]     | [Đường dẫn artifact] | [Thành viên] |
-| Observability     | [Input]        | [Quality/freshness checks] | [Đường dẫn artifact] | [Thành viên] |
-| Corruption/repair | [Input]        | [Corruption và repair]    | [Đường dẫn artifact] | [Thành viên] |
-| Orchestration     | [Input]        | [Thứ tự chạy]           | [Reports/metrics]        | [Thành viên] |
+| Khối | Input | Xử lý chính | Output/artifact | Owner |
+| --- | --- | --- | --- | --- |
+| Ingestion | Crossref `/works` | Query/filter, retry/backoff, parse phẳng | `data/raw/crossref_response.json`, `crossref_records.json` | Nguyễn Đức Anh |
+| Cleaning | Raw `PaperRecord` | Bỏ record lỗi, strip markup, chuẩn hóa list/date, deduplicate | `data/clean/papers_clean.csv`, `.json` | Tạ Long Khánh |
+| Embedding/index | `text_for_embedding` | MiniLM 384 chiều, Chroma cosine | `data/embeddings/`, `data/chroma/` | Nguyễn Huy Tỏa (tích hợp) |
+| Evaluation | Clean data và frozen test | Tạo 7 câu factual; hit rate, token F1, judge | `data/eval/test_set.json`, `data/results/*metrics.json` | Tạ Long Khánh; Nguyễn Huy Tỏa tích hợp |
+| Observability | DataFrame từng trạng thái | Completeness, uniqueness, validity, freshness | `data/quality/`, `data/reports/` | Phan Văn Hiếu |
+| Corruption/repair | Clean baseline, frozen IDs, raw snapshot | 5 corruption; repair bằng re-clean raw | `papers_corrupted.*`, `papers_repaired.*`, corruption log | Vũ Đăng Huy |
+| Orchestration | Tất cả module và contracts | Điều phối C3/C4, gate artifact, re-index, so sánh | `phase1_report.md`, `corruption_report.md` | Nguyễn Huy Tỏa |
 
 ## 4. Cách tái hiện kết quả
 
 ### Cấu hình không chứa secret
 
-| Biến/cấu hình             | Giá trị sử dụng |
-| ---------------------------- | ------------------- |
-| `LLM_PROVIDER`             | [Giá trị]         |
-| `LLM_MODEL`                | [Giá trị]         |
-| Embedding model              | [Giá trị]         |
-| Số lượng Crossref records | [Giá trị]         |
-| Retrieval`top_k`           | [Giá trị]         |
-| Freshness threshold          | [Giá trị]         |
-| Random seed, nếu có        | [Giá trị]         |
-
-Không dán nội dung API key hoặc file `.env` vào báo cáo.
+| Biến/cấu hình | Giá trị sử dụng |
+| --- | --- |
+| `LLM_PROVIDER` | `gemini`; lần kiểm chứng dùng heuristic fallback vì judge không khả dụng |
+| `LLM_MODEL` | `gemini-2.5-flash` |
+| Embedding model | `sentence-transformers/all-MiniLM-L6-v2` (384 chiều) |
+| Số lượng Crossref records | 24 |
+| Retrieval `top_k` | 4 |
+| Freshness threshold | 180 ngày |
+| Random seed | N/A; test set và corruption được chọn theo thứ tự xác định |
 
 ### Lệnh cài đặt
 
-Chỉ giữ lại cách nhóm đã dùng.
-
-```bash
-uv sync
-```
-
-Hoặc:
-
-```bash
+```powershell
 python -m pip install -e .
 ```
 
 ### Lệnh chạy
 
-Baseline:
-
-```bash
-uv run python script/run_phase1.py
+```powershell
+.\.venv\Scripts\python.exe .\script\run_phase1.py
+.\.venv\Scripts\python.exe .\script\run_corruption_flow.py
 ```
 
-Hoặc với môi trường `pip` đã kích hoạt:
+Khi model đã có trong cache và cần kiểm chứng hoàn toàn offline:
 
-```bash
-python script/run_phase1.py
-```
-
-Corruption flow:
-
-```bash
-uv run python script/run_corruption_flow.py
-```
-
-Hoặc với môi trường `pip` đã kích hoạt:
-
-```bash
-python script/run_corruption_flow.py
+```powershell
+$env:HF_HUB_OFFLINE='1'
+$env:TRANSFORMERS_OFFLINE='1'
+.\.venv\Scripts\python.exe .\script\run_corruption_flow.py
 ```
 
 ### Kết quả tái hiện
 
-| Lệnh             | Trạng thái                                    | Thời điểm chạy gần nhất | Bằng chứng                         |
-| ----------------- | ----------------------------------------------- | ----------------------------- | ------------------------------------ |
-| Baseline pipeline | [Thành công/Thất bại một phần/Thất bại] | [Thời gian]                  | [Artifact hoặc log đã che secret] |
-| Corruption flow   | [Thành công/Thất bại một phần/Thất bại] | [Thời gian]                  | [Artifact hoặc log đã che secret] |
+| Lệnh | Trạng thái | Thời điểm chạy gần nhất (UTC) | Bằng chứng |
+| --- | --- | --- | --- |
+| Baseline pipeline | Thành công | 2026-08-06 02:59:24 | `data/reports/phase1_report.md`, `data/results/baseline_metrics.json` |
+| Corruption flow | Thành công | 2026-08-06 03:01:01 | `data/reports/corruption_report.md`, ba file metrics |
 
 ## 5. Ingestion, cleaning và data contract
 
 ### Nguồn dữ liệu
 
-| Thuộc tính                | Giá trị                             |
-| --------------------------- | ------------------------------------- |
-| Source                      | [Crossref endpoint/dataset thực tế] |
-| Query/filter                | [Query hoặc filter]                  |
-| Thời điểm lấy dữ liệu | [Timestamp]                           |
-| Số record nhận được    | [Số lượng]                         |
-| Cơ chế retry/backoff      | [Mô tả ngắn]                       |
+| Thuộc tính | Giá trị |
+| --- | --- |
+| Source | `https://api.crossref.org/works` |
+| Query/filter | `agentic retrieval augmented generation large language model`; `from-pub-date:2026-02-07,has-abstract:true` |
+| Thời điểm snapshot gần nhất | 2026-08-06 02:48:13 UTC |
+| Số record nhận được | 24 parsed records |
+| Retry/backoff | Tối đa 5 lần cho 429/500/502/503/504; ưu tiên `Retry-After`, nếu thiếu dùng exponential backoff |
 
 ### Raw và clean schema
 
-| Trường        | Kiểu dữ liệu | Bắt buộc?  | Ý nghĩa   | Xử lý khi thiếu/sai |
-| --------------- | --------------- | ------------ | ----------- | ---------------------- |
-| [Tên trường] | [Kiểu]         | [Có/Không] | [Ý nghĩa] | [Cách xử lý]        |
-| [Tên trường] | [Kiểu]         | [Có/Không] | [Ý nghĩa] | [Cách xử lý]        |
+| Trường | Kiểu dữ liệu | Bắt buộc? | Ý nghĩa | Xử lý khi thiếu/sai |
+| --- | --- | --- | --- | --- |
+| `paper_id` | string | Có | DOI hoặc URL ổn định, document ID | Bỏ record rỗng; deduplicate không phân biệt hoa/thường |
+| `title` | string | Có | Tiêu đề bài báo | Strip HTML/XML; bỏ record rỗng |
+| `summary` | string | Có | Abstract/description | Strip markup; bỏ nếu dưới 100 ký tự |
+| `published` | `YYYY-MM-DD` | Có theo quality gate | Ngày xuất bản | Parse UTC; giá trị lỗi thành rỗng và gate FAIL |
+| `authors_joined` | string | Không | Danh sách tác giả nối bằng dấu phẩy | List rỗng trở thành chuỗi rỗng |
+| `categories_joined` | string | Không | Danh sách chủ đề nối bằng dấu phẩy | List rỗng trở thành chuỗi rỗng |
+| `age_days` | integer | Có theo freshness gate | Số ngày từ published đến run date | Không parse được thành null và gate FAIL |
+| `text_for_embedding` | string | Có | Văn bản đưa vào MiniLM | Tạo lại từ title/authors/summary |
+| `abs_url`, `pdf_url` | string | Không | Liên kết nguồn/ PDF | Chuẩn hóa khoảng trắng; cho phép rỗng |
 
 ### Quy tắc cleaning
 
-| Quy tắc                                 | Quality dimension liên quan | Số record bị tác động | Cách xác minh      |
-| ---------------------------------------- | ---------------------------- | -------------------------: | -------------------- |
-| [Ví dụ: loại record không có title] | [Completeness/Validity/...]  |              [Số lượng] | [Artifact/kiểm tra] |
-| [Quy tắc thực tế]                     | [Dimension]                  |              [Số lượng] | [Artifact/kiểm tra] |
+| Quy tắc | Quality dimension | Số record bị tác động trong snapshot | Cách xác minh |
+| --- | --- | ---: | --- |
+| Bỏ title rỗng hoặc summary dưới 100 ký tự | Completeness/validity | 0 | Raw 24 → clean 24; minimum summary 826 ký tự |
+| Loại HTML/XML khỏi title và summary | Validity | 24 | Đối chiếu raw/clean; raw có markup ở 24 record |
+| Deduplicate `paper_id` và cặp title-summary | Uniqueness | 0 | 24 raw ID duy nhất, 24 clean ID duy nhất |
+| Chuẩn hóa ngày và tính `age_days` | Freshness | 24 | `freshness_report.json` |
 
-Giải thích cách nhóm tạo `text_for_embedding`, document ID và `age_days`:
-
-[Mô tả tại đây.]
+`paper_id` ưu tiên DOI đã chuyển lowercase, nếu không có thì dùng URL. `text_for_embedding` có mẫu `Title: ... | Authors: ... | Summary: ...`. `age_days` là chênh lệch giữa ngày chạy UTC và ngày xuất bản đã chuẩn hóa.
 
 ## 6. Evaluation setup
 
-| Thành phần                             | Cấu hình thực tế          |
-| ---------------------------------------- | ----------------------------- |
-| Số câu hỏi                            | [Số lượng]                 |
-| Các`question_type`                    | [Danh sách]                  |
-| Ground-truth document ID                 | [Cách tạo/đối chiếu]     |
-| Embedding model                          | [Tên model]                  |
-| Vector store/collection                  | [Tên/config]                 |
-| Retrieval`top_k`                       | [Giá trị]                   |
-| LLM provider/model                       | [Giá trị]                   |
-| Test set dùng chung cho ba trạng thái | [Đường dẫn hoặc ID/hash] |
+| Thành phần | Cấu hình thực tế |
+| --- | --- |
+| Số câu hỏi | 7 |
+| `question_type` | `factual` |
+| Ground-truth document ID | `paper_id` của clean record; 3 ID duy nhất trong 7 câu |
+| Embedding model | `sentence-transformers/all-MiniLM-L6-v2` |
+| Vector store/collection | Chroma cosine; `papers-baseline`, `papers-corrupted`, `papers-repaired` |
+| Retrieval `top_k` | 4 |
+| LLM provider/model | Gemini / `gemini-2.5-flash`; kết quả hiện tại dùng heuristic fallback judge |
+| Test set dùng chung | `data/eval/test_set.json`; SHA-256 `036377B42E442681192F0C6DAA4EC21CA6DA9419EF923116012F8060C3BBAA43` |
 
-Giải thích vì sao test set được giữ nguyên khi đánh giá baseline, corrupted và repaired:
-
-[Giải thích tại đây.]
+Test set được tạo trước corruption và chỉ được đọc lại ở cả ba lần đánh giá. Giữ nguyên câu hỏi, ground truth và document IDs giúp chênh lệch metrics phản ánh thay đổi corpus/index thay vì thay đổi độ khó. Nếu ground-truth ID thiếu ở baseline hoặc repaired corpus, pipeline dừng; khi corruption cố ý xóa ID, câu hỏi vẫn được giữ và retrieval hit của câu tương ứng trở thành false. Repair phải dựng lại ID đó từ raw snapshot, không được âm thầm xóa câu hỏi hay thay ID. Validator C2 tại `script/validate_checkpoint_c2.py` đã PASS; evidence nằm ở `data/results/checkpoint_c2_validation.json` và `data/reports/checkpoint_c2_report.md`.
 
 ## 7. Kết quả baseline
 
 ### Artifact checklist
 
-| Artifact                 | Đường dẫn thực tế                | Trạng thái | Ghi chú   |
-| ------------------------ | -------------------------------------- | ------------ | ---------- |
-| Raw response/records     | `data/raw/`                          | [Có/Thiếu] | [Ghi chú] |
-| Cleaned dataset          | `data/clean/`                        | [Có/Thiếu] | [Ghi chú] |
-| Embedding manifest/index | `data/embeddings/`                   | [Có/Thiếu] | [Ghi chú] |
-| Evaluation set           | `data/eval/`                         | [Có/Thiếu] | [Ghi chú] |
-| Baseline metrics         | `data/results/baseline_metrics.json` | [Có/Thiếu] | [Ghi chú] |
-| Quality/freshness        | `data/quality/`                      | [Có/Thiếu] | [Ghi chú] |
-| Baseline report          | `data/reports/phase1_report.md`      | [Có/Thiếu] | [Ghi chú] |
+| Artifact | Đường dẫn | Trạng thái | Ghi chú |
+| --- | --- | --- | --- |
+| Raw response/records | `data/raw/` | Có | HTTP snapshot và 24 parsed records |
+| Cleaned dataset | `data/clean/papers_clean.csv`, `.json` | Có | 24 records |
+| Embedding manifest/index | `data/embeddings/papers_embeddings.json`, `data/chroma/` | Có | MiniLM + Chroma |
+| Evaluation set | `data/eval/test_set.json` | Có | 7 frozen questions; C2 validator PASS |
+| Baseline metrics/answers | `data/results/baseline_*.json` | Có | 7 samples |
+| Quality/freshness | `data/quality/` | Có | 9/9 checks PASS, freshness PASS |
+| Baseline report | `data/reports/phase1_report.md` | Có | Sinh tự động |
 
 ### Baseline metrics
 
-| Metric                 |       Giá trị | Diễn giải                             |
-| ---------------------- | --------------: | --------------------------------------- |
-| `retrieval_hit_rate` |     [Giá trị] | [Ý nghĩa trong kết quả của nhóm]  |
-| `mean_token_f1`      |     [Giá trị] | [Diễn giải]                           |
-| `judge_accuracy`     |     [Giá trị] | [Diễn giải]                           |
-| `mean_judge_score`   |     [Giá trị] | [Diễn giải]                           |
-| Ragas, nếu có        | [Giá trị/N/A] | [Diễn giải hoặc lý do không chạy] |
+| Metric | Giá trị | Diễn giải |
+| --- | ---: | --- |
+| `retrieval_hit_rate` | 1.0000 | Cả 7 câu đều truy xuất được ground-truth document trong top 4 |
+| `mean_token_f1` | 1.0000 | Câu trả lời rule-based khớp hoàn toàn ground truth hiện tại |
+| `judge_accuracy` | 1.0000 | 7/7 mẫu được heuristic judge đánh giá đúng |
+| `mean_judge_score` | 5.0000 | Điểm trung bình tối đa theo fallback judge |
+| Ragas | N/A | Chưa bật `RUN_RAGAS=1` |
 
 ## 8. Data quality và freshness
 
 ### Quality checks
 
-| Check        | Quality dimension | Ngưỡng/kỳ vọng | Kết quả baseline      | Bằng chứng |
-| ------------ | ----------------- | ------------------ | ----------------------- | ------------ |
-| [Tên check] | [Dimension]       | [Ngưỡng]         | [Pass/Fail + giá trị] | [Artifact]   |
-| [Tên check] | [Dimension]       | [Ngưỡng]         | [Pass/Fail + giá trị] | [Artifact]   |
+| Check | Dimension | Ngưỡng | Kết quả baseline | Bằng chứng |
+| --- | --- | --- | --- | --- |
+| Row count | Volume | > 0 | PASS: 24 | `baseline_quality.json` |
+| `paper_id`, title, summary, embedding text, published | Completeness | 100% non-blank | PASS: 24/24 mỗi cột | `baseline_quality.json` |
+| `paper_id` uniqueness | Uniqueness | 0 duplicate | PASS: 0 | `baseline_quality.json` |
+| Summary length | Validity | >= 100 ký tự | PASS: min 826 | `baseline_quality.json` |
+| Publication freshness | Freshness | `age_days <= 180`, không null | PASS: max 175, stale 0 | `baseline_quality.json` |
 
 ### Freshness
 
-| Thuộc tính               | Giá trị                           |
-| -------------------------- | ----------------------------------- |
-| Freshness được đo tại | [Dataset/index/artifact]            |
-| Timestamp mới nhất       | [Giá trị]                         |
-| Ngưỡng freshness         | [Giá trị]                         |
-| Trạng thái baseline      | [Fresh/Stale/Unknown]               |
-| Lý do                     | [Giải thích dựa trên số liệu] |
+| Thuộc tính | Giá trị |
+| --- | --- |
+| Freshness được đo tại | `papers_clean` bằng `published` và `age_days` |
+| Timestamp mới nhất | 2026-08-01 |
+| Ngưỡng freshness | 180 ngày |
+| Trạng thái baseline | PASS/Fresh |
+| Lý do | 24/24 có ngày hợp lệ, 0 stale, maximum age 175 ngày |
 
 ## 9. Corruption scenarios và repair
 
-| Corruption         | Cách tạo | Record bị tác động | Quality signal kỳ vọng | Tác động thực tế | Cách repair   |
-| ------------------ | ---------- | ---------------------: | ------------------------ | --------------------- | -------------- |
-| [Loại corruption] | [Mô tả]  |          [Số lượng] | [Kỳ vọng]              | [Artifact/metric]     | [Cách repair] |
-| [Loại corruption] | [Mô tả]  |          [Số lượng] | [Kỳ vọng]              | [Artifact/metric]     | [Cách repair] |
+| Corruption | Cách tạo | Record bị tác động | Quality signal kỳ vọng | Tác động thực tế | Cách repair |
+| --- | --- | ---: | --- | --- | --- |
+| Blank summary | Đặt summary của frozen document thành rỗng | 1 | Completeness/validity FAIL | `summary_completeness`, `summary_min_length` FAIL | Re-clean raw snapshot |
+| Stale date | Đổi published thành `2000-01-01`, age 9714 | 1 | Freshness FAIL | 1 stale row, max age 9714 | Khôi phục ngày từ raw |
+| Add noise | Chèn 3479 ký tự noise vào embedding text | 2 | Semantic rank giảm | F1/hit rate giảm trong trạng thái tổng hợp | Tạo lại embedding text chuẩn |
+| Duplicate | Nhân đôi record, giữ nguyên ID | 1 | Uniqueness FAIL | 1 duplicate row | Deduplicate khi re-clean |
+| Drop ground-truth record | Xóa một frozen document | 1 | Retrieval miss | Hit rate giảm 1.0000 → 0.5714 | Dựng lại record từ raw |
 
-Corruption log:
+Corruption log tại `data/results/corruption_log.json` có trạng thái đầy đủ: 5 scenarios, paper IDs, số dòng và tham số thay đổi; cả ba frozen ground-truth IDs đều overlap với corruption.
 
-- Đường dẫn: `data/results/corruption_log.json`
-- Trạng thái: [Có/Thiếu]
-- Nhận xét: [Log có đủ loại corruption, record bị tác động và tham số hay không?]
-
-Giải thích cách repair đảm bảo dữ liệu được phục hồi từ nguồn đáng tin cậy thay vì chỉ che kết quả lỗi:
-
-[Giải thích tại đây.]
+Repair không sửa trực tiếp file lỗi và không fetch API hiện tại. `corruption_flow.py` đọc immutable snapshot `data/raw/crossref_records.json`, chạy lại cùng `build_clean_dataframe`, rebuild collection `papers-repaired`, rồi đánh giá lại trên chính `data/eval/test_set.json`. Cách này phục hồi provenance và tránh source drift.
 
 ## 10. So sánh baseline, corrupted và repaired
 
-| Metric/signal            | Baseline | Corrupted | Repaired | Thay đổi do corruption | Mức phục hồi | Nhận xét   |
-| ------------------------ | -------: | --------: | -------: | -----------------------: | --------------: | ------------ |
-| `retrieval_hit_rate`   |      [ ] |       [ ] |      [ ] |                      [ ] |             [ ] | [Nhận xét] |
-| `mean_token_f1`        |      [ ] |       [ ] |      [ ] |                      [ ] |             [ ] | [Nhận xét] |
-| `judge_accuracy`       |      [ ] |       [ ] |      [ ] |                      [ ] |             [ ] | [Nhận xét] |
-| `mean_judge_score`     |      [ ] |       [ ] |      [ ] |                      [ ] |             [ ] | [Nhận xét] |
-| Quality checks pass/fail |      [ ] |       [ ] |      [ ] |                      [ ] |             [ ] | [Nhận xét] |
-| Freshness status         |      [ ] |       [ ] |      [ ] |                      [ ] |             [ ] | [Nhận xét] |
+| Metric/signal | Baseline | Corrupted | Repaired | Thay đổi do corruption | Mức phục hồi | Nhận xét |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `retrieval_hit_rate` | 1.0000 | 0.5714 | 1.0000 | -0.4286 | +0.4286 (100%) | Ground-truth bị xóa/noise làm retrieval miss |
+| `mean_token_f1` | 1.0000 | 0.3099 | 1.0000 | -0.6901 | +0.6901 (100%) | Sai/mất context làm đáp án lệch ground truth |
+| `judge_accuracy` | 1.0000 | 0.2857 | 1.0000 | -0.7143 | +0.7143 (100%) | Heuristic judge chỉ chấp nhận 2/7 câu corrupted |
+| `mean_judge_score` | 5.0000 | 2.1429 | 5.0000 | -2.8571 | +2.8571 (100%) | Phục hồi về mức baseline |
+| Quality checks | 9/9 PASS | 5/9 PASS | 9/9 PASS | 4 checks chuyển FAIL | 4/4 phục hồi | Bắt đúng blank, duplicate, short summary, stale |
+| Freshness | PASS | FAIL | PASS | 1 stale row, max age 9714 | Phục hồi hoàn toàn | Raw date được khôi phục |
 
-Nêu ít nhất hai kết luận có quan hệ nhân quả được hỗ trợ bởi artifacts:
-
-1. [Corruption/data change] → [quality/freshness signal] → [retrieval/answer metric].
-2. [Repair action] → [quality/freshness recovery] → [agent metric recovery hoặc lý do chưa recovery].
-
-Không kết luận corruption “có tác động” nếu số liệu không cho thấy thay đổi. Nếu kết quả khác kỳ vọng, mô tả giả thuyết và cách nhóm đã kiểm tra.
+1. Xóa một frozen document, thêm noise và làm rỗng summary → quality/freshness chuyển FAIL → hit rate giảm 0.4286 và F1 giảm 0.6901.
+2. Re-clean từ raw snapshot và rebuild index → 9/9 quality checks cùng freshness trở lại PASS → toàn bộ RAG metrics trở lại đúng baseline.
 
 ## 11. Vấn đề tích hợp quan trọng
 
-Mô tả một vấn đề phát sinh khi ghép các module trong pipeline và cách nhóm xử lý:
-
-- **Triệu chứng:** [Lỗi hoặc kết quả sai.]
-- **Nguyên nhân:** [Root cause.]
-- **Cách xử lý:** [Thay đổi đã thực hiện.]
-- **Cách xác minh:** [Lệnh và artifact.]
+- **Triệu chứng:** Luồng C4 lỗi `WinError 10013` khi `SentenceTransformer` gửi HEAD request tới Hugging Face dù model đã có trọng số trong cache.
+- **Nguyên nhân:** Transformers kiểm tra metadata/adapter online khi khởi tạo; socket bị sandbox chặn. Đây không phải lỗi data contract hoặc ChromaDB.
+- **Cách xử lý:** Cho phép tải MiniLM ở lần đầu, sau đó đặt `HF_HUB_OFFLINE=1` và `TRANSFORMERS_OFFLINE=1` để dùng cache. Judge được chạy ở heuristic fallback nhằm tránh phụ thuộc LLM bên ngoài trong lần xác minh.
+- **Cách xác minh:** Chạy lại `script/run_corruption_flow.py`; kết quả `1.0000 → 0.5714 → 1.0000` và `PASS → FAIL → PASS`, báo cáo sinh lúc 03:01:01 UTC.
 
 ## 12. Giới hạn và hướng cải thiện
 
-| Giới hạn hiện tại | Ảnh hưởng   | Hướng cải thiện có thể kiểm chứng |
-| --------------------- | -------------- | ----------------------------------------- |
-| [Giới hạn]          | [Ảnh hưởng] | [Đề xuất]                              |
-| [Giới hạn]          | [Ảnh hưởng] | [Đề xuất]                              |
+| Giới hạn hiện tại | Ảnh hưởng | Hướng cải thiện có thể kiểm chứng |
+| --- | --- | --- |
+| Judge dùng heuristic fallback, Ragas chưa chạy | Chưa có đánh giá ngữ nghĩa độc lập; baseline F1 1.0 có thể lạc quan | Cấu hình judge hợp lệ, bật `RUN_RAGAS=1`, so sánh thêm faithfulness/context recall |
+| Test set chỉ có 7 câu trên 3 tài liệu và dùng tiêu đề chính xác | Phạm vi đánh giá hẹp, exact lookup làm baseline dễ | Mở rộng frozen set lên 10 câu đa dạng/paraphrase, giữ nguyên IDs và đo lại ba trạng thái |
+| MiniLM cần tải/cache lần đầu | Tái hiện offline trên máy mới có thể thất bại | Tài liệu hóa bước pre-cache/model path và kiểm thử trên môi trường sạch |
 
 ## 13. Checklist trước khi nộp
 
-- [ ] Thông tin nhóm và repository chính xác.
-- [ ] Phân công khớp với module, artifact và kết quả thực tế.
-- [ ] Lệnh tái hiện đã được chạy lại trên phiên bản dùng để nộp.
-- [ ] Baseline, corrupted và repaired dùng cùng evaluation set.
-- [ ] Bảng metrics khớp với các file trong `data/results/`.
-- [ ] Quality/freshness conclusions khớp với `data/quality/`.
-- [ ] Các đường dẫn báo cáo và artifact truy cập được.
-- [ ] Mỗi thành viên đã hoàn thành báo cáo vai trò riêng.
-- [ ] Không có `.env`, API key, token hoặc secret trong source, report, log hay ảnh.
+- [x] Thông tin nhóm và repository chính xác theo dữ liệu hiện có.
+- [x] Phân công khớp với module, artifact và kết quả thực tế.
+- [x] Lệnh baseline và corruption flow đã được chạy lại ngày 2026-08-06.
+- [x] Baseline, corrupted và repaired dùng cùng `data/eval/test_set.json`.
+- [x] Bảng metrics khớp với các file trong `data/results/`.
+- [x] Quality/freshness conclusions khớp với `data/quality/`.
+- [x] Các đường dẫn báo cáo và artifact truy cập được.
+- [ ] Tất cả thành viên hoàn thành báo cáo vai trò riêng.
+- [x] Báo cáo không chứa nội dung `.env`, API key, token hoặc secret.

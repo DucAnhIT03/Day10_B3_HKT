@@ -1,0 +1,41 @@
+{
+  "checkpoint": "C2",
+  "status": "PASS",
+  "validated_at_utc": "2026-08-06T03:11:59.044586+00:00",
+  "artifacts": {
+    "raw_response": "data\\raw\\crossref_response.json",
+    "raw_records": "data\\raw\\crossref_records.json",
+    "clean_csv": "data\\clean\\papers_clean.csv",
+    "clean_json": "data\\clean\\papers_clean.json",
+    "frozen_test_set": "data\\eval\\test_set.json"
+  },
+  "counts": {
+    "crossref_api_items": 24,
+    "parsed_raw_records": 24,
+    "clean_records": 24,
+    "test_samples": 7,
+    "unique_ground_truth_documents": 3
+  },
+  "frozen_test_set": {
+    "sha256": "036377B42E442681192F0C6DAA4EC21CA6DA9419EF923116012F8060C3BBAA43",
+    "question_types": [
+      "factual"
+    ],
+    "ground_truth_doc_ids": [
+      "10.1007/s10278-026-02086-9",
+      "10.1093/sleep/zsag091.0346",
+      "10.1111/exsy.70341"
+    ]
+  },
+  "contracts": {
+    "raw_schema_valid": true,
+    "clean_schema_valid": true,
+    "clean_csv_json_consistent": true,
+    "paper_ids_unique_non_blank": true,
+    "summary_minimum_100_chars": true,
+    "published_and_age_days_valid": true,
+    "embedding_text_canonical": true,
+    "test_schema_valid": true,
+    "all_ground_truth_documents_present": true
+  }
+}
