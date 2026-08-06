@@ -56,6 +56,29 @@ def generate_phase1_report(
     lines.extend(
         [
             "",
+            "## Metric interpretation",
+            "",
+            (
+                "- **Retrieval hit rate** measures the retrieval/vector-search component: a question is a "
+                "hit when at least one expected `ground_truth_doc_ids` value appears in the top-k "
+                "documents returned by ChromaDB. It does not, by itself, prove that the final answer is correct."
+            ),
+            (
+                "- **Token F1** measures lexical overlap between the generated answer and the frozen ground "
+                "truth. Even when retrieval finds the correct paper, an LLM may paraphrase, add context, omit "
+                "words, or use different word forms, so a semantically correct answer can score below 1.0."
+            ),
+            (
+                "- A Token F1 of 1.0 is possible only when the compared token content matches exactly. "
+                "If this baseline reaches 1.0 in heuristic-fallback mode, it reflects deterministic extraction "
+                "from the source text and should not be assumed for free-form LLM answers."
+            ),
+        ]
+    )
+
+    lines.extend(
+        [
+            "",
             "## Data quality",
             "",
             f"Overall status: **{_display(quality.get('status', 'UNKNOWN'))}**",
@@ -207,9 +230,24 @@ def generate_corruption_report(
                 else "- Repair did not fully restore every baseline signal; inspect the artifacts."
             ),
             "",
-            "Dropping a frozen ground-truth document has the strongest retrieval impact because the relevant "
-            "paper no longer exists in the candidate corpus. Noise can lower semantic rank, while blank fields, "
-            "stale dates, and duplicates primarily damage answer quality or observability signals.",
+            "## Corruption interpretation",
+            "",
+            (
+                "Dropping a document referenced by the frozen `ground_truth_doc_ids` has the strongest direct "
+                "retrieval impact because the relevant paper no longer exists in the candidate corpus, so no "
+                "embedding or ranking improvement can return it. Noise can lower semantic rank, while blank "
+                "fields, stale dates, and duplicates primarily damage answer quality or observability signals."
+            ),
+            "",
+            "## Why repair uses the raw snapshot",
+            "",
+            (
+                "Repair must rebuild from the persisted raw snapshot instead of fetching Crossref again. The "
+                "snapshot is the immutable, auditable source used by the baseline, so it isolates corruption as "
+                "the experiment's only changed variable. A live API can add, remove, or update records and can "
+                "also be unavailable or rate-limited; using it would make any apparent recovery non-reproducible "
+                "and impossible to attribute solely to the repair logic."
+            ),
             "",
         ]
     )

@@ -1,7 +1,7 @@
 {
   "checkpoint": "C2",
   "status": "PASS",
-  "validated_at_utc": "2026-08-06T03:54:04.477690+00:00",
+  "validated_at_utc": "2026-08-06T04:09:42.652401+00:00",
   "artifacts": {
     "raw_response": "data\\raw\\crossref_response.json",
     "raw_records": "data\\raw\\crossref_records.json",

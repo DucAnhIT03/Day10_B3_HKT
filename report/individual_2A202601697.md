@@ -20,7 +20,7 @@
 | --- | --- | --- | --- | --- |
 | Baseline orchestration | `src/pipelines/phase1.py::main` | Settings, raw snapshot hoặc Crossref, clean/test/index/quality APIs | Clean artifacts, baseline metrics/answers, quality/freshness và `phase1_report.md` | Hoàn thành, đã chạy lại |
 | Corruption/repair comparison | `src/pipelines/corruption_flow.py::main` | Baseline artifacts, frozen test set, corruption API, raw snapshot | Corrupted/repaired datasets, indexes, metrics và `corruption_report.md` | Hoàn thành, đã chạy lại |
-| Reproducibility evidence | `script/run_phase1.py`, `script/run_corruption_flow.py` | Môi trường Python đã cài project | Lệnh chạy và bằng chứng C3/C4 | Hoàn thành |
+| Reproducibility evidence | `script/run_phase1.py`, `script/run_corruption_flow.py` | Môi trường Python đã cài project | C3 đã chạy lại; C4 chờ tích hợp Thành viên 4 | Một phần |
 
 ### Việc hỗ trợ ngoài phạm vi chính
 
@@ -34,7 +34,7 @@
 
 | Nhiệm vụ đã thực hiện | File/hàm/artifact liên quan | Kết quả bàn giao | Cách xác minh |
 | --- | --- | --- | --- |
-| Điều phối baseline từ raw đến report | `src/pipelines/phase1.py` | Lần chạy trước PASS trên 7 câu; cần chạy lại với test set 10 câu sau merge | Chạy `script/run_phase1.py`; đọc `phase1_report.md` |
+| Điều phối baseline từ raw đến report | `src/pipelines/phase1.py` | 24 papers, 10 frozen questions; hit rate/F1 1.0000; quality/freshness PASS | Chạy `script/run_phase1.py`; đọc `phase1_report.md` |
 | Bảo đảm frozen test set hợp lệ | `load_frozen_test_set` | Schema 5 trường, 5–10 samples, ground-truth IDs có trong baseline corpus | 10 samples, 4 doc IDs; SHA-256 `3DA6E5856BF4B648107AD40075AEB540A0FF6124C365147450D4C21BFC3D09E5` |
 | Xác minh Checkpoint C2 độc lập | `script/validate_checkpoint_c2.py` | Kiểm tra đủ file, raw/clean/eval contracts và quan hệ ground-truth IDs | `checkpoint_c2_validation.json`, `checkpoint_c2_report.md`: PASS |
 | Điều phối corruption và đánh giá lại | `src/pipelines/corruption_flow.py` | Corrupted hit rate 0.5714, F1 0.3099; quality/freshness FAIL | `corrupted_metrics.json`, `corrupted_quality.json` |
@@ -92,7 +92,7 @@ $env:TRANSFORMERS_OFFLINE='1'
 ```
 
 - **Kết quả mong đợi:** Baseline PASS; corrupted FAIL và metrics giảm; repaired PASS và metrics phục hồi.
-- **Kết quả thực tế:** C2 hiện PASS với 24 clean papers và 10 questions. Các metrics `1.0000 → 0.5714 → 1.0000` là kết quả trước merge trên 7 câu và phải chạy lại sau khi tích hợp Thành viên 3–4.
+- **Kết quả thực tế:** C2 PASS với 24 clean papers và 10 questions; C3 hiện có hit rate/F1 1.0000 và quality/freshness PASS. Các metrics ba trạng thái `1.0000 → 0.5714 → 1.0000` vẫn là kết quả C4 cũ trên 7 câu và phải chạy lại sau khi tích hợp Thành viên 4.
 - **Artifact/log:** `data/results/*.json`, `data/quality/*.json`, `data/reports/phase1_report.md`, `data/reports/corruption_report.md`.
 
 ## 5. Một quyết định kỹ thuật quan trọng

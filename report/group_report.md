@@ -21,7 +21,7 @@
 
 ## 2. Tóm tắt kết quả
 
-Nhóm đã hoàn thành pipeline end-to-end từ Crossref đến đánh giá RAG, kiểm tra observability, gây lỗi có kiểm soát, repair từ raw snapshot và so sánh ba trạng thái. Sau khi tích hợp nhánh Thành viên 1–2, C2 hiện dùng 24 bản ghi sạch và một evaluation set đóng băng gồm 10 câu hỏi trên 4 tài liệu ground truth. Pipeline đã có đủ raw response/records, CSV/JSON sạch và C2 evidence. Các metrics `1.0000 → 0.5714 → 1.0000` cùng quality `PASS → FAIL → PASS` bên dưới thuộc lần chạy trước trên test set 7 câu; nhóm phải chạy lại C3/C4 sau khi tích hợp observability và corruption cuối cùng trước khi coi các số liệu đó là kết quả nộp bài. Giới hạn hiện tại là code của Thành viên 3–4 chưa được tích hợp vào phiên bản cuối; LLM judge trước đó dùng heuristic fallback và Ragas chưa bật.
+Nhóm đã tích hợp ingestion, cleaning, frozen evaluation set và observability vào baseline pipeline. C2 hiện dùng 24 bản ghi sạch và 10 câu hỏi trên 4 tài liệu ground truth. C3 đã được chạy lại sau khi merge Thành viên 3: cả 10/10 câu retrieval hit, `mean_token_f1 = 1.0000`, 9/9 quality checks PASS và freshness PASS. Các metrics ba trạng thái `1.0000 → 0.5714 → 1.0000` cùng quality `PASS → FAIL → PASS` trong phần C4 bên dưới vẫn thuộc lần chạy trước trên test set 7 câu; nhóm phải chạy lại corruption/repair sau khi tích hợp Thành viên 4. LLM judge hiện dùng heuristic fallback và Ragas chưa bật.
 
 ## 3. Kiến trúc và luồng dữ liệu
 
@@ -48,7 +48,7 @@ Crossref API
 | Cleaning | Raw `PaperRecord` | Bỏ record lỗi, strip markup, chuẩn hóa list/date, deduplicate | `data/clean/papers_clean.csv`, `.json` | Tạ Long Khánh |
 | Embedding/index | `text_for_embedding` | MiniLM 384 chiều, Chroma cosine | `data/embeddings/`, `data/chroma/` | Nguyễn Huy Tỏa (tích hợp) |
 | Evaluation | Clean data và frozen test | Tạo 10 câu summary/authors/date; hit rate, token F1, judge | `data/eval/test_set.json`, `data/results/*metrics.json` | Tạ Long Khánh; Nguyễn Huy Tỏa tích hợp |
-| Observability | DataFrame từng trạng thái | Completeness, uniqueness, validity, freshness | `data/quality/`, `data/reports/` | Phan Văn Hiếu |
+| Observability | Cleaned/corrupted/repaired DataFrame | Completeness, uniqueness, validity, freshness; tổng hợp Markdown | `data/quality/*.json`, `data/reports/phase1_report.md`, `corruption_report.md` | Phan Văn Hiếu |
 | Corruption/repair | Clean baseline, frozen IDs, raw snapshot | 5 corruption; repair bằng re-clean raw | `papers_corrupted.*`, `papers_repaired.*`, corruption log | Vũ Đăng Huy |
 | Orchestration | Tất cả module và contracts | Điều phối C3/C4, gate artifact, re-index, so sánh | `phase1_report.md`, `corruption_report.md` | Nguyễn Huy Tỏa |
 
@@ -156,43 +156,65 @@ Test set được tạo trước corruption và chỉ được đọc lại ở 
 | Cleaned dataset | `data/clean/papers_clean.csv`, `.json` | Có | 24 records |
 | Embedding manifest/index | `data/embeddings/papers_embeddings.json`, `data/chroma/` | Có | MiniLM + Chroma |
 | Evaluation set | `data/eval/test_set.json` | Có | 10 frozen questions; C2 validator PASS |
-| Baseline metrics/answers | `data/results/baseline_*.json` | Có nhưng cần chạy lại | Hiện còn 7 samples từ test set cũ |
-| Quality/freshness | `data/quality/` | Có | 9/9 checks PASS, freshness PASS |
-| Baseline report | `data/reports/phase1_report.md` | Có | Sinh tự động |
+| Baseline metrics/answers | `data/results/baseline_*.json` | Có | 10 samples trên frozen test set hiện tại |
+| Quality/freshness        | `data/quality/`                      | Có | Baseline PASS; corrupted FAIL; repaired PASS |
+| Baseline report          | `data/reports/phase1_report.md`      | Có | Có bảng metrics, quality checks, freshness và diễn giải metric |
 
 ### Baseline metrics
 
-Các giá trị dưới đây là bằng chứng của lần chạy trước khi merge test set 10 câu của Thành viên 2; chưa phải baseline cuối cùng.
+Các giá trị dưới đây được tái sinh sau khi tích hợp Thành viên 2–3 trên frozen test set 10 câu hiện tại.
 
 | Metric | Giá trị | Diễn giải |
 | --- | ---: | --- |
-| `retrieval_hit_rate` | 1.0000 | Cả 7 câu đều truy xuất được ground-truth document trong top 4 |
+| `retrieval_hit_rate` | 1.0000 | Cả 10 câu đều truy xuất được ground-truth document trong top 4 |
 | `mean_token_f1` | 1.0000 | Câu trả lời rule-based khớp hoàn toàn ground truth hiện tại |
-| `judge_accuracy` | 1.0000 | 7/7 mẫu được heuristic judge đánh giá đúng |
+| `judge_accuracy` | 1.0000 | 10/10 mẫu được heuristic judge đánh giá đúng |
 | `mean_judge_score` | 5.0000 | Điểm trung bình tối đa theo fallback judge |
 | Ragas | N/A | Chưa bật `RUN_RAGAS=1` |
 
 ## 8. Data quality và freshness
 
+### Phần thực hiện của Phan Văn Hiếu
+
+Phan Văn Hiếu phụ trách module Observability gồm `src/observability/quality.py` và
+`src/observability/reporting.py`. Phần triển khai nhận các DataFrame ở ba trạng thái
+baseline, corrupted và repaired để thực hiện các quality gate có tính xác định, theo dõi
+độ tươi mới của dữ liệu và xuất bằng chứng JSON/Markdown. Hai hàm
+`run_data_quality_checks` và `build_freshness_report` ghi kết quả vào `data/quality/`;
+`generate_phase1_report` và `generate_corruption_report` tổng hợp chất lượng dữ liệu,
+freshness và RAG metrics thành báo cáo có thể audit trong `data/reports/`.
+
 ### Quality checks
 
-| Check | Dimension | Ngưỡng | Kết quả baseline | Bằng chứng |
-| --- | --- | --- | --- | --- |
-| Row count | Volume | > 0 | PASS: 24 | `baseline_quality.json` |
-| `paper_id`, title, summary, embedding text, published | Completeness | 100% non-blank | PASS: 24/24 mỗi cột | `baseline_quality.json` |
-| `paper_id` uniqueness | Uniqueness | 0 duplicate | PASS: 0 | `baseline_quality.json` |
-| Summary length | Validity | >= 100 ký tự | PASS: min 826 | `baseline_quality.json` |
-| Publication freshness | Freshness | `age_days <= 180`, không null | PASS: max 175, stale 0 | `baseline_quality.json` |
+| Check        | Quality dimension | Ngưỡng/kỳ vọng | Kết quả baseline      | Bằng chứng |
+| ------------ | ----------------- | ------------------ | ----------------------- | ------------ |
+| `row_count` | Volume | Số dòng `> 0` | PASS — 24 records | `data/quality/baseline_quality.json` |
+| `paper_id_completeness` | Completeness | 100% không rỗng | PASS — 24/24 | `data/quality/baseline_quality.json` |
+| `title_completeness` | Completeness | 100% không rỗng | PASS — 24/24 | `data/quality/baseline_quality.json` |
+| `summary_completeness` | Completeness | 100% không rỗng | PASS — 24/24 | `data/quality/baseline_quality.json` |
+| `text_for_embedding_completeness` | Completeness | 100% không rỗng | PASS — 24/24 | `data/quality/baseline_quality.json` |
+| `published_completeness` | Completeness | 100% không rỗng | PASS — 24/24 | `data/quality/baseline_quality.json` |
+| `paper_id_uniqueness` | Uniqueness | Không có ID trùng | PASS — 0 duplicate | `data/quality/baseline_quality.json` |
+| `summary_min_length` | Validity | Summary dài tối thiểu 100 ký tự | PASS — ngắn nhất 826 ký tự | `data/quality/baseline_quality.json` |
+| `publication_freshness` | Freshness | Mọi `age_days <= 180` | PASS — lớn nhất 175 ngày | `data/quality/baseline_quality.json` |
+
+Ở trạng thái corrupted, module phát hiện đúng bốn quality gate bị lỗi:
+`summary_completeness`, `paper_id_uniqueness`, `summary_min_length` và
+`publication_freshness`. Sau khi repair từ raw snapshot, toàn bộ các gate trở lại PASS.
 
 ### Freshness
 
-| Thuộc tính | Giá trị |
-| --- | --- |
-| Freshness được đo tại | `papers_clean` bằng `published` và `age_days` |
-| Timestamp mới nhất | 2026-08-01 |
-| Ngưỡng freshness | 180 ngày |
-| Trạng thái baseline | PASS/Fresh |
-| Lý do | 24/24 có ngày hợp lệ, 0 stale, maximum age 175 ngày |
+| Thuộc tính               | Giá trị                           |
+| -------------------------- | ----------------------------------- |
+| Freshness được đo tại | Trường `published` và `age_days` của cleaned DataFrame; artifact `data/quality/freshness_report.json` |
+| Timestamp mới nhất       | `2026-08-01` |
+| Ngưỡng freshness         | 180 ngày |
+| Trạng thái baseline      | PASS/Fresh |
+| Lý do                     | 24/24 ngày hợp lệ, không có dòng stale; `maximum_age_days = 175` |
+
+Controlled corruption đổi ngày của một tài liệu thành `2000-01-01`, làm
+`maximum_age_days` tăng lên 9.714 và freshness chuyển sang FAIL. Repair dựng lại dữ liệu
+từ raw snapshot đã đưa số dòng stale về 0 và freshness trở lại PASS.
 
 ## 9. Corruption scenarios và repair
 
@@ -210,7 +232,7 @@ Repair không sửa trực tiếp file lỗi và không fetch API hiện tại. 
 
 ## 10. So sánh baseline, corrupted và repaired
 
-Bảng dưới đây thuộc lần chạy trước trên frozen test set 7 câu và phải được tái sinh sau khi hoàn tất tích hợp Thành viên 3–4.
+Bảng dưới đây thuộc lần chạy trước trên frozen test set 7 câu và phải được tái sinh sau khi tích hợp Thành viên 4.
 
 | Metric/signal | Baseline | Corrupted | Repaired | Thay đổi do corruption | Mức phục hồi | Nhận xét |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -221,8 +243,10 @@ Bảng dưới đây thuộc lần chạy trước trên frozen test set 7 câu 
 | Quality checks | 9/9 PASS | 5/9 PASS | 9/9 PASS | 4 checks chuyển FAIL | 4/4 phục hồi | Bắt đúng blank, duplicate, short summary, stale |
 | Freshness | PASS | FAIL | PASS | 1 stale row, max age 9714 | Phục hồi hoàn toàn | Raw date được khôi phục |
 
-1. Xóa một frozen document, thêm noise và làm rỗng summary → quality/freshness chuyển FAIL → hit rate giảm 0.4286 và F1 giảm 0.6901.
-2. Re-clean từ raw snapshot và rebuild index → 9/9 quality checks cùng freshness trở lại PASS → toàn bộ RAG metrics trở lại đúng baseline.
+1. Xóa summary, tạo duplicate, làm stale ngày xuất bản và gây nhiễu/xóa tài liệu thuộc frozen ground truth → quality và freshness chuyển PASS thành FAIL → `retrieval_hit_rate` giảm từ 1,0000 xuống 0,5714 và `mean_token_f1` giảm từ 1,0000 xuống 0,3099.
+2. Dựng lại cleaned data từ `data/raw/crossref_records.json` → quality và freshness phục hồi từ FAIL thành PASS → `retrieval_hit_rate` và `mean_token_f1` cùng trở lại 1,0000.
+
+Không kết luận corruption “có tác động” nếu số liệu không cho thấy thay đổi. Nếu kết quả khác kỳ vọng, mô tả giả thuyết và cách nhóm đã kiểm tra.
 
 ## 11. Vấn đề tích hợp quan trọng
 
@@ -243,7 +267,8 @@ Bảng dưới đây thuộc lần chạy trước trên frozen test set 7 câu 
 
 - [x] Thông tin nhóm và repository chính xác theo dữ liệu hiện có.
 - [x] Phân công khớp với module, artifact và kết quả thực tế.
-- [ ] Chạy lại baseline và corruption flow sau khi tích hợp phiên bản cuối của Thành viên 3–4.
+- [x] Baseline C3 đã chạy lại sau khi tích hợp Thành viên 3 và PASS trên 10 câu.
+- [ ] Chạy lại corruption flow sau khi tích hợp phiên bản cuối của Thành viên 4.
 - [ ] Baseline, corrupted và repaired được tái sinh trên test set 10 câu hiện tại.
 - [ ] Bảng metrics được cập nhật theo test set hiện tại.
 - [x] Quality/freshness conclusions khớp với `data/quality/`.

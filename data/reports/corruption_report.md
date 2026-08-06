@@ -28,4 +28,10 @@
 - Repair recovered **0.4286** retrieval-hit-rate points.
 - Repair restored the baseline RAG metrics and all observability gates.
 
-Dropping a frozen ground-truth document has the strongest retrieval impact because the relevant paper no longer exists in the candidate corpus. Noise can lower semantic rank, while blank fields, stale dates, and duplicates primarily damage answer quality or observability signals.
+## Corruption interpretation
+
+Dropping a document referenced by the frozen `ground_truth_doc_ids` has the strongest direct retrieval impact because the relevant paper no longer exists in the candidate corpus, so no embedding or ranking improvement can return it. Noise can lower semantic rank, while blank fields, stale dates, and duplicates primarily damage answer quality or observability signals.
+
+## Why repair uses the raw snapshot
+
+Repair must rebuild from the persisted raw snapshot instead of fetching Crossref again. The snapshot is the immutable, auditable source used by the baseline, so it isolates corruption as the experiment's only changed variable. A live API can add, remove, or update records and can also be unavailable or rate-limited; using it would make any apparent recovery non-reproducible and impossible to attribute solely to the repair logic.
