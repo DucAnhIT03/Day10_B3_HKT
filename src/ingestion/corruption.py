@@ -66,7 +66,10 @@ def corrupt_clean_dataframe(
     corrupted = df.copy(deep=True).reset_index(drop=True)
     targets = _ordered_targets(corrupted, target_doc_ids)
     dropped_id, damaged_id, noisy_id = targets[:3]
-    today = (run_date or datetime.now(UTC)).astimezone(UTC).date()
+    effective_run_date = run_date or datetime.now(UTC)
+    if effective_run_date.tzinfo is None:
+        effective_run_date = effective_run_date.replace(tzinfo=UTC)
+    today = effective_run_date.astimezone(UTC).date()
     scenarios: list[dict[str, Any]] = []
 
     damaged_mask = corrupted["paper_id"].astype(str).str.casefold() == damaged_id.casefold()
